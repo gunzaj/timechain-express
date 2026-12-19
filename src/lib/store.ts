@@ -195,13 +195,14 @@ export const exampleMode = writable<boolean>(false);
 export interface ToastData {
   height: number;
   txCount: number;
+  driver?: string | null;
   seq: number;
 }
 
 export const toastData = writable<ToastData | null>(null);
 
-export function showToast(height: number, txCount: number): void {
-  toastData.update((old) => ({ height, txCount, seq: (old?.seq ?? 0) + 1 }));
+export function showToast(height: number, txCount: number, driver?: string | null): void {
+  toastData.update((old) => ({ height, txCount, driver: driver ?? null, seq: (old?.seq ?? 0) + 1 }));
 }
 
 // ---------------------------------------------------------------------------

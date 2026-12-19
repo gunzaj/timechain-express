@@ -216,14 +216,11 @@ async function main(): Promise<void> {
       );
 
       await page.waitForFunction(() => !document.querySelector('.truck-anim.leaving, .truck-anim.entering'), undefined, { timeout: 4000 });
-      await page.locator('button', { hasText: 'Watch a truck leave' }).click();
-      await page.waitForSelector('.truck-anim.leaving', { timeout: 1500 });
-      const replayAnim = await page.locator('.truck-anim.leaving').evaluate((el: any) => getComputedStyle(el).animationName);
-      check('the replay button runs the departure animation', replayAnim !== 'none', replayAnim);
-      await page.waitForFunction(() => !document.querySelector('.truck-anim.leaving, .truck-anim.entering'), undefined, { timeout: 4000 });
 
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.locator('button', { hasText: 'Watch a truck leave' }).click();
+      const b3 = mkBlock(template, 979519, Math.floor(Date.now() / 1000), 'c'.repeat(64));
+      announced = [b3, b2, b1];
+      await page.evaluate((b) => (window as any).__wsList[0].emit({ block: b }), b3);
       await page.waitForSelector('.truck-anim.leaving', { timeout: 1500 });
       const rmAnim = await page.locator('.truck-anim.leaving').evaluate((el: any) => getComputedStyle(el).animationName);
       const rmExhaust = await page.locator('.exhaust').evaluate((el: any) => getComputedStyle(el).display);

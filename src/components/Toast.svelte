@@ -14,7 +14,7 @@
     timer = setTimeout(() => toastData.set(null), 7000);
   }
 
-  $: message =
+  $: baseMessage =
     $toastData == null
       ? ''
       : $toastData.txCount === 1
@@ -23,6 +23,10 @@
             height: formatInt($toastData.height),
             count: formatInt($toastData.txCount),
           });
+  $: message =
+    $toastData?.driver && baseMessage
+      ? fillCopy(COPY.toast.newBlockDriver, { base: baseMessage, driver: $toastData.driver })
+      : baseMessage;
 
   onDestroy(() => {
     if (timer) clearTimeout(timer);

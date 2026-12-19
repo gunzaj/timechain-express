@@ -15,6 +15,7 @@
   import { addMoment, loadMoments, removeMoment, saveMoments } from '../lib/moments';
   import { buildFindHash, defaultTimezone, navigate, type FindQuery } from '../lib/router';
   import { exampleMode, getSource, settings } from '../lib/store';
+  import { blockDriver } from '../lib/view';
   import type { Moment } from '../lib/types';
 
   import Icon from '../components/Icon.svelte';
@@ -481,6 +482,11 @@
             <h2 id="result-title" style="font-size:21px">{TIME.closest}</h2>
             <div>{fillCopy(COPY.find.localTimeNote, { date: momentStamp(resultTs, resultTz), tz: resultTz })}</div>
             <div class="result-block">{fillCopy(COPY.find.resultBlock, { height: formatInt(result.winner.height) })}</div>
+            {#if blockDriver(result.winner)}
+              <div>
+                <span class="driver-badge">{fillCopy(COPY.truck.driverBadge, { driver: blockDriver(result.winner) ?? '' })}</span>
+              </div>
+            {/if}
             <div class="result-gap">{gapLabel(result.gapSeconds)}</div>
             <div class="result-stamps">
               <div>{fillCopy(COPY.find.resultStampLocal, { date: momentStamp(result.winner.timestamp, resultTz), tz: resultTz })}</div>

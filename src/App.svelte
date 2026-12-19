@@ -82,7 +82,7 @@
   const desktopNav: Array<{ name: string; label: string; key: string }> = [
     { name: 'depot', label: COPY.nav.depot, key: 'depot' },
     { name: 'convoy', label: COPY.nav.convoy, key: 'convoy' },
-    { name: 'find', label: COPY.nav.find, key: 'find' },
+    { name: 'find', label: COPY.nav.findDesktop, key: 'find' },
     { name: 'story', label: COPY.nav.storyDesktop, key: 'story' },
     { name: 'types', label: COPY.nav.types, key: 'types' },
     { name: 'about', label: COPY.nav.about, key: 'about' },
@@ -91,7 +91,7 @@
   const phoneTabs: Array<{ name: string; label: string; icon: string; key: string }> = [
     { name: 'depot', label: COPY.nav.depot, icon: 'depot', key: 'depot' },
     { name: 'convoy', label: COPY.nav.convoy, icon: 'truck', key: 'convoy' },
-    { name: 'find', label: COPY.nav.find, icon: 'search', key: 'find' },
+    { name: 'find', label: COPY.nav.findPhone, icon: 'clock', key: 'find' },
     { name: 'story', label: COPY.nav.storyPhone, icon: 'story', key: 'story' },
     { name: 'types', label: COPY.nav.types, icon: 'types', key: 'types' },
   ];

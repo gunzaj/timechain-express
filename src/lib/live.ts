@@ -17,6 +17,7 @@ import {
 } from './store';
 import { audioUnlocked, playChime } from './sound';
 import { savedBlocks } from './savedBlocks';
+import { blockDriver } from './view';
 import type { Block, DifficultyAdjustment, FeesRecommended, LiveState, MempoolBlock, TxSummary } from './types';
 
 export function initialLiveState(): LiveState {
@@ -714,7 +715,7 @@ export class LiveEngine {
   }
 
   private announceBlock(block: Block): void {
-    showToast(block.height, block.tx_count);
+    showToast(block.height, block.tx_count, blockDriver(block));
     this.state.update((s) => ({
       ...s,
       newBlockSeq: s.newBlockSeq + 1,

@@ -29,7 +29,7 @@
   import { onMount } from 'svelte';
   import { COPY, fillCopy } from '../lib/copy';
   import { BLOCK_CAPACITY_VB, TIER_SHADES, type Tier } from '../lib/config';
-  import { formatPercent } from '../lib/format';
+  import { formatInt, formatPercent } from '../lib/format';
   import { tierFor } from '../lib/market';
   import { squarify } from '../lib/squarify';
   import type { TruckParcel } from '../lib/truck';
@@ -41,6 +41,7 @@
   export let maxParcels = 110;
   export let vertical = false;
   export let ariaLabel = '';
+  export let plate = '';
   export let interactive = true;
   export let motion: 'idle' | 'leaving' | 'entering' = 'idle';
   export let oninspect: ((info: InspectedParcel | null) => void) | undefined = undefined;
@@ -99,21 +100,50 @@
     const restCount = Math.max(0, totalCount - knownCount);
 
     const sorted = [...list].sort((a, b) => b.vsize - a.vsize || a.txid.localeCompare(b.txid));
-    const drawn = sorted.slice(0, maxParcels);
-    const dropped = sorted.slice(maxParcels);
-    const droppedVs = dropped.reduce((s, p) => s + p.vsize, 0);
-
-    const restAllVs = restVs + droppedVs;
-    const restAllCount = restCount + dropped.length;
-
-    const values: number[] = drawn.map((p) => p.vsize);
-    const hatchIndex = restAllCount > 0 && restAllVs > 0 ? values.length : -1;
-    if (hatchIndex >= 0) values.push(restAllVs);
-
     const share = Math.max(0, Math.min(1, totalVs / BLOCK_CAPACITY_VB));
     const regionH = cargo.h * Math.max(share, 0.001);
     const regionY = cargo.y + (cargo.h - regionH);
-    const rects = squarify(values, cargo.x, regionY, cargo.w, regionH);
+    const regionArea = cargo.w * regionH;
+
+    // Keep every drawn parcel large enough to hover and click easily.
+    // When thousands of tiny transactions dominate a block, cap the bundled pile's
+    // visual share so the biggest individual parcels still get ~48% of the cargo bay
+    // (hover readouts and tooltips still report each item's exact % of the block).
+    const minSide = vertical ? 24 : 18;
+    const minBoxArea = minSide * minSide;
+    let drawnCount = Math.min(maxParcels, sorted.length);
+    let drawn: TruckParcel[] = [];
+    let restAllVs = restVs;
+    let restAllCount = restCount;
+    let hatchIndex = -1;
+    let rects: ReturnType<typeof squarify> = [];
+
+    while (drawnCount >= 0) {
+      drawn = sorted.slice(0, drawnCount);
+      const dropped = sorted.slice(drawnCount);
+      const droppedVs = dropped.reduce((s, p) => s + p.vsize, 0);
+      restAllVs = restVs + droppedVs;
+      restAllCount = restCount + dropped.length;
+
+      const drawnVs = drawn.reduce((s, p) => s + p.vsize, 0);
+      const values: number[] = drawn.map((p) => p.vsize);
+      hatchIndex = restAllCount > 0 && restAllVs > 0 ? values.length : -1;
+      if (hatchIndex >= 0) {
+        const layoutHatchVs = drawnVs > 0 ? Math.min(restAllVs, drawnVs * 1.08) : restAllVs;
+        values.push(layoutHatchVs);
+      }
+      rects = squarify(values, cargo.x, regionY, cargo.w, regionH);
+
+      if (drawnCount <= 1 || regionArea < minBoxArea * 4) break;
+      let smallest = Infinity;
+      for (let i = 0; i < drawnCount; i += 1) {
+        const r = rects[i];
+        if (!r) continue;
+        smallest = Math.min(smallest, r.w, r.h);
+      }
+      if (smallest >= minSide) break;
+      drawnCount = Math.max(1, Math.floor(drawnCount * 0.78));
+    }
 
     const out: DrawRect[] = [];
     for (let i = 0; i < drawn.length; i += 1) {
@@ -159,11 +189,11 @@
   }
 
   function hatchAria(count: number, pct: string): string {
-    return fillCopy(COPY.depot.hatchedAria, { count, pct });
+    return fillCopy(COPY.depot.hatchedAria, { count: formatInt(count), pct });
   }
 
   function hatchTitle(count: number, pct: string): string {
-    return `${fillCopy(COPY.depot.smallParcelsPile, { count })} · ${fillCopy(COPY.depot.shareOfTruck, { pct })}`;
+    return `${fillCopy(COPY.depot.smallParcelsPile, { count: formatInt(count) })} · ${fillCopy(COPY.depot.shareOfTruck, { pct })}`;
   }
 
   function showRushedTag(r: DrawRect): boolean {
@@ -287,6 +317,21 @@
       <rect x="393" y="285" width="136" height="21" rx="6" fill="#a6b3b6" />
       <path d="M414 286v19m94-19v19" />
       <path d="M178 70v23m0 139v24" stroke="#e55131" stroke-width="11" stroke-linecap="round" />
+      {#if plate}
+        <g aria-hidden="true">
+          <rect x="366" y="13" width="130" height="27" rx="7" fill="#1e2d40" stroke="#ffe0ab" stroke-width="2.5" />
+          <text
+            x="431"
+            y="31.5"
+            text-anchor="middle"
+            font-family="JetBrains Mono, ui-monospace, monospace"
+            font-weight="700"
+            font-size="14"
+            fill="#fff7e4"
+            stroke="none"
+          >{plate}</text>
+        </g>
+      {/if}
       <rect x="181" y="42" width="500" height="240" rx="12" fill="#ffe0ab" />
       <rect x="194" y="55" width="474" height="214" rx="3" fill="url(#cargo-h)" stroke-width="3" />
       <path d="M193 50h476" stroke="#fff6de" stroke-width="4" />
@@ -356,9 +401,22 @@
       <path d="M104 58h62l-22 44H86V70z" fill="#FFFFFF" opacity="0.35" />
       <line x1="180" y1="52" x2="180" y2="108" stroke="#B98A2A" stroke-width="3" />
       <!-- hood details / wipers -->
-      <line x1="126" y1="120" x2="158" y2="132" stroke="#B98A2A" stroke-width="3.5" stroke-linecap="round" />
-      <line x1="234" y1="120" x2="202" y2="132" stroke="#B98A2A" stroke-width="3.5" stroke-linecap="round" />
-      <rect x="166" y="130" width="28" height="10" rx="5" fill="#1E2A3A" opacity="0.8" />
+      {#if plate}
+        <rect x="116" y="118" width="128" height="26" rx="7" fill="#1e2d40" stroke="#ffe0ab" stroke-width="2.5" />
+        <text
+          x="180"
+          y="135.5"
+          text-anchor="middle"
+          font-family="JetBrains Mono, ui-monospace, monospace"
+          font-weight="700"
+          font-size="13.5"
+          fill="#fff7e4"
+        >{plate}</text>
+      {:else}
+        <line x1="126" y1="120" x2="158" y2="132" stroke="#B98A2A" stroke-width="3.5" stroke-linecap="round" />
+        <line x1="234" y1="120" x2="202" y2="132" stroke="#B98A2A" stroke-width="3.5" stroke-linecap="round" />
+        <rect x="166" y="130" width="28" height="10" rx="5" fill="#1E2A3A" opacity="0.8" />
+      {/if}
     </g>
     <!-- cargo box -->
     <rect class="ambient-shadow" x="22" y="170" width="316" height="462" rx="16" fill="#1E2A3A" opacity="0.08" />
@@ -402,7 +460,7 @@
           stroke-dasharray="5 4"
         />
         {#if r.w > 96 && r.h > 44}
-          {@const label = fillCopy(COPY.depot.smallParcelsPile, { count: r.restCount ?? 0 })}
+          {@const label = fillCopy(COPY.depot.smallParcelsPile, { count: formatInt(r.restCount ?? 0) })}
           {@const pillW = Math.min(r.w - 16, Math.max(96, label.length * 6.9 + 26))}
           <g pointer-events="none">
             <rect

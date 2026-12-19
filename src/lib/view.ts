@@ -39,6 +39,13 @@ export function blockVSizeOf(block: Block | null | undefined): number {
   return 0;
 }
 
+export function blockDriver(block: Block | null | undefined): string | null {
+  const raw = block?.extras?.pool?.name?.trim();
+  if (!raw) return null;
+  if (raw.toLowerCase() === 'unknown') return COPY.truck.driverUnknown;
+  return raw;
+}
+
 export function summaryToCtx(rows: Array<BlockSummaryRow & { position?: number }>): Map<string, BlockRow> {
   const map = new Map<string, BlockRow>();
   rows.forEach((r, i) => {

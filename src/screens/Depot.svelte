@@ -33,7 +33,7 @@
 
   let view: 'truck' | 'list' = 'truck';
   let animation: Anim = 'idle';
-  let stage: { parcels: TruckParcel[]; nTx: number; blockVSize: number } | null = null;
+  let stage: { parcels: TruckParcel[]; nTx: number; blockVSize: number; height: number | null } | null = null;
   let trackingId = '';
   let invalidId = false;
   let inspected: InspectedParcel | null = null;
@@ -114,12 +114,15 @@
     return out;
   }
 
+  $: nextHeight = $liveState.tip ? $liveState.tip.height + 1 : null;
+
   function snapshot() {
     if (!forecastBlock) return null;
     return {
       parcels: forecastParcels,
       nTx: forecastBlock.nTx,
       blockVSize: forecastBlock.blockVSize,
+      height: nextHeight,
     };
   }
 
@@ -127,12 +130,12 @@
     if (lastSeq === -1) lastSeq = $liveState.newBlockSeq;
     else if ($liveState.newBlockSeq !== lastSeq) {
       lastSeq = $liveState.newBlockSeq;
-      startAnimation();
+      startAnimation(true);
     }
   }
 
   $: if (animation === 'idle' && forecastBlock &&
-    (stage?.parcels !== forecastParcels || stage.nTx !== forecastBlock.nTx || stage.blockVSize !== forecastBlock.blockVSize)) {
+    (stage?.parcels !== forecastParcels || stage.nTx !== forecastBlock.nTx || stage.blockVSize !== forecastBlock.blockVSize || stage.height !== nextHeight)) {
     stage = snapshot();
   }
   $: if (animation === 'idle' && !forecastBlock && stage) {
@@ -146,8 +149,10 @@
     enterTimer = null;
   }
 
-  function startAnimation() {
-    if (!forecastBlock || view !== 'truck' || animation !== 'idle') return;
+  function startAnimation(force = false) {
+    if ((!forecastBlock && !stage) || view !== 'truck') return;
+    if (!force && animation !== 'idle') return;
+    inspected = null;
     clearTimers();
     animation = 'leaving';
     leaveTimer = setTimeout(() => {
@@ -163,8 +168,18 @@
 
   onDestroy(clearTimers);
 
+  $: stageHeight = stage?.height ?? nextHeight;
+  $: stagePlate = stageHeight != null ? fillCopy(COPY.depot.truckPlate, { height: formatInt(stageHeight) }) : '';
   $: waitingCount = $liveState.mempool?.count ?? null;
   $: fullnessRatio = stage ? stage.blockVSize / BLOCK_CAPACITY_VB : 0;
+  $: stageStatus =
+    animation === 'leaving'
+      ? COPY.depot.statusDeparting
+      : animation === 'entering'
+        ? COPY.depot.statusEntering
+        : fullnessRatio >= 0.99
+          ? COPY.depot.statusFull
+          : COPY.depot.statusLoading;
   $: fullnessText = formatFullness(fullnessRatio);
   $: truckAria = fillCopy($isPhone ? COPY.depot.verticalTruckAria : COPY.depot.truckAria, {
     count: formatInt(stage?.nTx ?? 0),
@@ -253,19 +268,30 @@
   <div class="depot-grid">
     <div class="depot-left">
       <section class="depot-stage card" aria-labelledby="next-truck-title">
-        <div class="stage-title-row">
-          <div>
-            <h2 id="next-truck-title">{COPY.depot.nextTruckTitle}</h2>
-            <p class="forecast-note">{COPY.depot.nextTruckNote}</p>
+        <div class="stage-head">
+          <div class="stage-title-row">
+            <h2 id="next-truck-title">
+              {COPY.depot.nextTruckTitle}
+              {#if stagePlate}
+                <span class="truck-height-badge">{stagePlate}</span>
+              {/if}
+            </h2>
+            {#if waitingCount != null}
+              <span class="waiting-line">
+                <Icon name="truck" size={17} />
+                {#key waitingCount}
+                  <span class="num-tick">{fillCopy(COPY.depot.waitingCount, { count: formatInt(waitingCount) })}</span>
+                {/key}
+              </span>
+            {/if}
           </div>
-          {#if waitingCount != null}
-            <span class="waiting-line">
-              <Icon name="truck" size={17} />
-              {#key waitingCount}
-                <span class="num-tick">{fillCopy(COPY.depot.waitingCount, { count: formatInt(waitingCount) })}</span>
-              {/key}
+          <p class="forecast-note stage-status-line">
+            <span class="loading-pill" class:moving={animation !== 'idle'}>
+              <span class="loading-pill-dot" aria-hidden="true"></span>
+              {stageStatus}
             </span>
-          {/if}
+            <span>{COPY.depot.nextTruckNote}</span>
+          </p>
         </div>
         <div class="stage-title-row">
             <div class="segmented" role="group" aria-label={COPY.depot.nextTruckTitle}>
@@ -321,6 +347,7 @@
                   marketM={M}
                   maxParcels={$isPhone ? 60 : 110}
                   vertical={$isPhone}
+                  plate={stagePlate}
                   ariaLabel={truckAria}
                   oninspect={(info) => (inspected = info)}
                 />
@@ -353,9 +380,6 @@
             {/if}
             <div class="dispatch-footer">
               <p>{recentSample ? COPY.depot.sample : COPY.depot.guide}</p>
-              <button class="btn small" type="button" disabled={animation !== 'idle'} on:click={startAnimation}>
-                <Icon name="arrowRight" size={16} /> {COPY.depot.watchButton}
-              </button>
             </div>
           {:else if $liveState.loaded}
             <p class="hint">{COPY.depot.emptyQueue}</p>
@@ -424,7 +448,11 @@
               <div class="queue-card-static">
                 <span class="truck-card-icon" aria-hidden="true"><Icon name="truck" size={22} /></span>
                 <div class="queue-card-body">
-                  <div class="queue-card-title">{fillCopy(COPY.depot.queueCard, { n: i + 2 })}</div>
+                  <div class="queue-card-title">
+                    {nextHeight != null
+                      ? fillCopy(COPY.depot.queueCardHeight, { height: formatInt(nextHeight + i + 1) })
+                      : fillCopy(COPY.depot.queueCard, { n: i + 2 })}
+                  </div>
                   <div class="queue-card-stats">{queueStats(b)}</div>
                   <div class="truck-card-bar" aria-hidden="true" style="margin-top:6px">
                     <span style="width:{Math.min(100, (b.blockVSize / BLOCK_CAPACITY_VB) * 100)}%"></span>

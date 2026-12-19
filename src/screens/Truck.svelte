@@ -12,7 +12,7 @@
   import { resolvePrice, type PriceContext } from '../lib/price';
   import { currentMarket, exampleMode, getSource, settings } from '../lib/store';
   import type { Block, BlockSummaryRow, Tx } from '../lib/types';
-  import { blockVSizeOf, isTokenKind, summaryToCtx, truckMarketM } from '../lib/view';
+  import { blockDriver, blockVSizeOf, isTokenKind, summaryToCtx, truckMarketM } from '../lib/view';
   import { TYPES_BY_ID } from '../lib/typesTable';
 
   import BadgePills from '../components/BadgePills.svelte';
@@ -216,6 +216,8 @@
   $: todayM = $currentMarket;
   $: M = block ? truckMarketM(old, block.extras?.medianFee, todayM) : todayM;
   $: vsize = blockVSizeOf(block);
+  $: driver = blockDriver(block);
+  $: plate = block ? fillCopy(COPY.depot.truckPlate, { height: formatInt(block.height) }) : '';
   $: usualRate = M;
   $: fullness = formatFullness(vsize / BLOCK_CAPACITY_VB);
   $: dateText = block ? formatDateLong(block.timestamp, 'UTC') : '';
@@ -318,7 +320,12 @@
   {:else}
     <div class="stack">
       <div class="truck-page-head" style="margin-bottom:0">
-        <h1>{fillCopy(COPY.truck.title, { height: formatInt(block.height) })}</h1>
+        <div class="truck-title-row">
+          <h1>{fillCopy(COPY.truck.title, { height: formatInt(block.height) })}</h1>
+          {#if driver}
+            <span class="driver-badge">{fillCopy(COPY.truck.driverBadge, { driver })}</span>
+          {/if}
+        </div>
         {#if savedAt}
           <p role="status">{fillCopy(OFFLINE.snapshot, { date: new Date(savedAt).toLocaleString() })}</p>
         {/if}
@@ -349,6 +356,7 @@
               marketM={M}
               maxParcels={$isPhone ? 60 : 110}
               vertical={$isPhone}
+              {plate}
               ariaLabel={truckAria}
               oninspect={(info) => (inspected = info)}
             />
@@ -364,6 +372,7 @@
                   marketM={M}
                   maxParcels={$isPhone ? 60 : 110}
                   vertical={$isPhone}
+                  {plate}
                   ariaLabel={truckAria}
                   interactive={false}
                 />

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { feeCopy as copy } from '../lib/feeCopy';
   import { MAX_VSIZE, planFees, validSize } from '../lib/feePlanner';
-  import { feeFiat, formatInt, formatSats } from '../lib/format';
+  import { feeFiat, formatInt, formatRate, formatSats } from '../lib/format';
   import { live } from '../lib/live';
 
   const liveState = live.state;
@@ -12,6 +12,7 @@
 
 <div class="planner">
   <h2 id="price-title">{copy.title}</h2>
+  <p class="planner-intro">{copy.intro}</p>
   <div class="size">
     <label for="fee-size">{copy.size}</label>
     <div class="size-input-wrap">
@@ -30,7 +31,7 @@
         on:click={() => (size = preset.size)}
       >
         <span>{preset.label}</span>
-        <span class="preset-size">{preset.size}</span>
+        <span class="preset-size">{preset.size} {copy.unit}</span>
       </button>
     {/each}
   </div>
@@ -58,9 +59,13 @@
             </dt>
             <dd>
               {#if quote}
-                <strong class="tier-sats">{formatSats(quote.sats)}</strong>
-                {#if quote.fiat != null}<span class="tier-fiat">{feeFiat(quote.fiat)}</span>{/if}
-                <span class="tier-rate">{copy.rate(quote.rate)}</span>
+                {#if quote.fiat != null}
+                  <strong class="tier-primary">{feeFiat(quote.fiat)}</strong>
+                  <span class="tier-sub">{copy.detail(formatSats(quote.sats), formatRate(quote.rate))}</span>
+                {:else}
+                  <strong class="tier-primary">{formatSats(quote.sats)}</strong>
+                  <span class="tier-sub">{copy.rateOnly(formatRate(quote.rate))}</span>
+                {/if}
               {:else}
                 {copy.missing}
               {/if}
@@ -69,7 +74,9 @@
         {/each}
       </dl>
       {#if savings}
-        {@const amount = formatSats(savings.sats) + (savings.fiat == null ? '' : ` (${feeFiat(savings.fiat)})`)}
+        {@const amount = savings.fiat != null
+          ? `${feeFiat(savings.fiat)} (${formatSats(savings.sats)})`
+          : formatSats(savings.sats)}
         <p class="saving">{copy.saving(copy[savings.target].name, amount)}</p>
       {/if}
       {#if !plan.quotes.some(quote => quote?.fiat != null)}
@@ -89,8 +96,9 @@
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }
-  h2 { font-size: 21px; margin: 0 0 12px; }
-  .planner p { margin: 8px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink-soft); }
+  h2 { font-size: 21px; margin: 0 0 6px; }
+  .planner p { margin: 8px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--ink-soft); }
+  .planner .planner-intro { margin: 0 0 12px; color: var(--muted); }
   .size { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
   .size-input-wrap { display: inline-flex; align-items: center; gap: 6px; }
   .size-unit { font-weight: 700; color: var(--muted); font-family: var(--font-mono); font-size: 13px; }
@@ -179,7 +187,7 @@
     border-radius: 14px;
     background: rgba(var(--rgb-card), 0.86);
     border: 1.5px solid var(--line);
-    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.5) inset;
+    box-shadow: 0 1px 0 var(--shine-soft) inset;
     transition: border-color 0.16s ease, transform 0.16s ease;
   }
   .tier:hover {
@@ -196,14 +204,13 @@
   .tier-fastestFee .tier-dot { background: #b8742f; box-shadow: 0 0 0 3px rgba(184, 116, 47, 0.22); }
   .tier-halfHourFee .tier-dot { background: #d6a965; box-shadow: 0 0 0 3px rgba(214, 169, 101, 0.24); }
   .tier-hourFee .tier-dot { background: #157a53; box-shadow: 0 0 0 3px rgba(21, 122, 83, 0.2); }
-  dt, dd { display: grid; gap: 2px; align-content: start; margin: 0; color: var(--ink-soft); }
+  dt, dd { display: grid; gap: 3px; align-content: start; margin: 0; color: var(--ink-soft); }
   dd { margin-left: auto; text-align: right; }
   dt strong { display: inline-flex; align-items: center; }
   strong { color: var(--ink); font-size: 15.5px; }
-  .tier-time { font-size: 13px; color: var(--muted); padding-left: 15px; }
-  .tier-sats { font-family: var(--font-head); font-weight: 800; font-size: 16px; }
-  .tier-fiat { font-weight: 700; font-size: 13.5px; color: var(--ink); }
-  .tier-rate { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+  .tier-time { font-size: 12.5px; color: var(--muted); padding-left: 15px; }
+  .tier-primary { font-family: var(--font-head); font-weight: 800; font-size: 18px; line-height: 1.15; }
+  .tier-sub { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
   .planner .saving {
     margin-top: 10px;
     background: var(--saving-bg, #e6f6ee);

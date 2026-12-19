@@ -15,6 +15,7 @@
     chevronLeft: 'M15 5l-7 7 7 7',
     chevronDown: 'M5 9l7 7 7-7',
     search: 'M11 19a8 8 0 100-16 8 8 0 000 16zM21 21l-4.5-4.5',
+    clock: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2',
     story: 'M5 4h14v16H5zM8 8h8M8 12h8M8 16h5',
     types: 'M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v5H4zM13 14h7v5h-7z',
     depot: 'M3 10l9-6 9 6v10H3zM9 20v-6h6v6',

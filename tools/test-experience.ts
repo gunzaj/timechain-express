@@ -92,7 +92,7 @@ async function main() {
       await page.locator('.settings-panel strong').filter({ hasText: '€90,000' }).waitFor();
       await page.locator('.settings-close').click();
       await page.locator('#fee-size').fill('200');
-      assert.match(await page.locator('.tier dd').first().innerText(), /800[\s\S]*€0\.72/);
+      assert.match(await page.locator('.tier dd').first().innerText(), /€0\.72[\s\S]*800/);
       await page.locator('#fee-size').fill('0');
       await page.waitForSelector('#fee-error');
       await page.locator('.learn-toggle').click();
