@@ -522,14 +522,14 @@
       </div>
     </div>
 
-    <section class="stamp-box" aria-labelledby="stamps-title">
+    <section class="stamp-box" class:delivered={stamps >= 6} aria-labelledby="stamps-title">
       <div class="stamp-box-left">
         <h3 id="stamps-title">{COPY.parcel.stampsTitle}</h3>
         <p class="hint">{COPY.parcel.stampsExplainer}</p>
       </div>
-      <div style="display:flex;flex-direction:column;gap:5px;align-items:flex-start">
+      <div class="stamp-box-right">
         <StampDots {stamps} />
-        <strong>{stampStatus}</strong>
+        <strong class="stamp-status">{stampStatus}</strong>
       </div>
     </section>
 

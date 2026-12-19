@@ -14,7 +14,7 @@
 </script>
 
 <p class="sentence" class:big class:compact>
-  {#each segments as seg, i (i)}
+  {#each segments as seg, i (`${i}|${seg.t}|${seg.t === 'text' ? seg.text : `${seg.label}|${seg.sub ?? ''}`}`)}
     {#if seg.t === 'text'}{seg.text}{:else}<span
         class={chipClass(seg.t)}
         title={seg.tip ?? undefined}

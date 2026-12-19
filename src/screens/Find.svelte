@@ -420,6 +420,23 @@
           </div>
         {/if}
 
+        {#if !searching && !result}
+          <section class="card find-preview" aria-labelledby="find-preview-title">
+            <div class="find-preview-art" aria-hidden="true">
+              <div class="find-preview-card">
+                <span class="find-preview-tapecorner"></span>
+                <span class="find-preview-brand">{COPY.header.brandName}</span>
+                <span class="find-preview-truck"><Icon name="truck" size={46} /></span>
+                <span class="find-preview-lines"><i></i><i></i><i></i></span>
+                <span class="find-preview-stamp">{COPY.find.cardDelivered}</span>
+                <span class="find-preview-punch"></span>
+              </div>
+            </div>
+            <h2 id="find-preview-title">{COPY.find.previewTitle}</h2>
+            <p class="hint">{COPY.find.previewBody}</p>
+          </section>
+        {/if}
+
         {#if result}
           <section class="result-card" aria-labelledby="result-title">
             <h2 id="result-title" style="font-size:21px">{COPY.find.resultTitle}</h2>
@@ -512,7 +529,7 @@
               <h2 id="card-title" style="font-size:20px">{COPY.find.cardTitle}</h2>
             </div>
             <div class="card-canvas-wrap">
-              <div role="img" aria-label={fillCopy(COPY.find.cardAlt, { height: formatInt(result.winner.height) })} style="width:100%;max-width:360px;display:flex;justify-content:center">
+              <div class="card-canvas-inner" role="img" aria-label={fillCopy(COPY.find.cardAlt, { height: formatInt(result.winner.height) })}>
                 <canvas bind:this={canvasEl} width="900" height="1200"></canvas>
               </div>
               <button class="btn" type="button" on:click={downloadCard} disabled={downloading || resultPrice === undefined}>

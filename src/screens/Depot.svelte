@@ -174,7 +174,9 @@
     {#if waitingCount != null}
       <span class="waiting-line">
         <Icon name="truck" size={17} />
-        {fillCopy(COPY.depot.waitingCount, { count: formatInt(waitingCount) })}
+        {#key waitingCount}
+          <span class="num-tick">{fillCopy(COPY.depot.waitingCount, { count: formatInt(waitingCount) })}</span>
+        {/key}
       </span>
     {/if}
   </section>
@@ -343,7 +345,9 @@
       <section class="price-section card" aria-labelledby="price-title">
         <h2 id="price-title" style="font-size:21px">{COPY.depot.priceCardTitle}</h2>
         {#if feeEur != null && feeSats != null && fastest != null}
-          <div class="price-card-big">{formatEuro(feeEur)}</div>
+          {#key formatEuro(feeEur)}
+            <div class="price-card-big"><span class="num-tick">{formatEuro(feeEur)}</span></div>
+          {/key}
           <p>{fillCopy(COPY.depot.priceCardBody, { euro: formatEuro(feeEur), like: feeLike })}</p>
           <p class="hint">{fillCopy(COPY.depot.priceCardDetail, { rate: formatRate(fastest) })}</p>
         {:else}

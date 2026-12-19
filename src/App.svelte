@@ -57,6 +57,17 @@
     return $route.name === name;
   };
 
+  // A stable identity for the current screen so the route wrapper fades in
+  // only on real navigation, never on live data updates.
+  $: routeKey =
+    $route.name === 'truck'
+      ? `truck:${$route.raw}`
+      : $route.name === 'tx'
+        ? `tx:${$route.txid}`
+        : $route.name === 'find'
+          ? `find:${$route.query.ts ?? ''}:${$route.query.tz ?? ''}:${$route.query.name ?? ''}`
+          : $route.name;
+
   const desktopNav: Array<{ name: string; label: string; key: string }> = [
     { name: 'depot', label: COPY.nav.depot, key: 'depot' },
     { name: 'convoy', label: COPY.nav.convoy, key: 'convoy' },
@@ -115,7 +126,9 @@
     <div class="header-tools">
       {#if $liveState.price != null && !$liveState.exampleMode}
         <span class="price-chip" title={$liveState.priceSource === 'coingecko' ? COPY.footer.priceFromCoingecko : undefined}>
-          {fillCopy(COPY.header.priceChip, { euro: formatEuro($liveState.price) })}
+          {#key $liveState.price}
+            <span class="num-tick">{fillCopy(COPY.header.priceChip, { euro: formatEuro($liveState.price) })}</span>
+          {/key}
         </span>
       {/if}
       <span class="live-wrap" title={liveAria} aria-label={liveAria}>
@@ -144,29 +157,33 @@
 {/if}
 
 <main class="site-main" id="main">
-  {#if $route.name === 'depot'}
-    <Depot />
-  {:else if $route.name === 'convoy'}
-    <Convoy />
-  {:else if $route.name === 'truck'}
-    <Truck height={$route.height} />
-  {:else if $route.name === 'tx'}
-    <Parcel txid={$route.txid} />
-  {:else if $route.name === 'find'}
-    <Find query={$route.query} />
-  {:else if $route.name === 'types'}
-    <Types />
-  {:else if $route.name === 'story'}
-    <Story />
-  {:else if $route.name === 'about'}
-    <About />
-  {:else}
-    <div class="state-panel">
-      <h2>{COPY.notFound.title}</h2>
-      <p>{COPY.notFound.body}</p>
-      <a class="btn" href="#/">{COPY.common.backHome}</a>
+  {#key routeKey}
+    <div class="route-view">
+      {#if $route.name === 'depot'}
+        <Depot />
+      {:else if $route.name === 'convoy'}
+        <Convoy />
+      {:else if $route.name === 'truck'}
+        <Truck height={$route.height} />
+      {:else if $route.name === 'tx'}
+        <Parcel txid={$route.txid} />
+      {:else if $route.name === 'find'}
+        <Find query={$route.query} />
+      {:else if $route.name === 'types'}
+        <Types />
+      {:else if $route.name === 'story'}
+        <Story />
+      {:else if $route.name === 'about'}
+        <About />
+      {:else}
+        <div class="state-panel">
+          <h2>{COPY.notFound.title}</h2>
+          <p>{COPY.notFound.body}</p>
+          <a class="btn" href="#/">{COPY.common.backHome}</a>
+        </div>
+      {/if}
     </div>
-  {/if}
+  {/key}
 </main>
 
 <Footer />

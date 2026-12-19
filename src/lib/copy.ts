@@ -364,6 +364,8 @@ export const COPY = {
     cardDownloading: 'Preparing the card…',
     cardNote: 'Drawn in your browser. Nothing is uploaded.',
     cardAlt: 'Keepsake card for block {height}',
+    previewTitle: 'Your keepsake card will appear here',
+    previewBody: 'Choose a date and time, then press Find my block. We will draw a card for the block mined closest to that moment, ready to save or share.',
     cardReceiptTop: 'TIMECHAIN EXPRESS · DELIVERY RECEIPT',
     cardTagline: 'Bitcoin blocks, explained as delivery trucks',
     cardClosest: 'is the block mined closest to',

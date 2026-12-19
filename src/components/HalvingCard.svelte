@@ -26,7 +26,11 @@
   <p class="halving-sub">{COPY.halving.subtitle}</p>
   {#if info}
     <div class="halving-number-row">
-      <span class="halving-big">{formatInt(info.left)}</span>
+      <span class="halving-big">
+        {#key info.left}
+          <span class="halving-digits"><span class="num-tick">{formatInt(info.left)}</span></span>
+        {/key}
+      </span>
       <span class="halving-left-label">{COPY.halving.blocksLeft}</span>
     </div>
     {#if full}
