@@ -3,7 +3,13 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Timechain Express: a friendly Bitcoin block explorer. Bitcoin blocks, explained as delivery trucks.",
+  "description": "Bitcoin blocks, explained as delivery trucks. A friendly, read-only Bitcoin block explorer.",
+  "license": "MIT",
+  "homepage": "https://timechainexpress.com",
+  "repository": "https://github.com/gunzaj/timechain-express",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",

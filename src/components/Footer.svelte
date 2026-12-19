@@ -21,6 +21,7 @@
     </div>
     <div class="footer-links">
       <a href="#/about">{COPY.footer.aboutLink}</a>
+      <a href={COPY.footer.sourceUrl} target="_blank" rel="noopener noreferrer">{COPY.footer.sourceLink}</a>
     </div>
   </div>
 </footer>

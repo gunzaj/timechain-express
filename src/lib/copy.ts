@@ -53,6 +53,8 @@ export const COPY = {
     contactLead: 'Questions or feedback:',
     contactEmail: 'satoshi@timechainexpress.com',
     aboutLink: 'About this site',
+    sourceLink: 'Source on GitHub',
+    sourceUrl: 'https://github.com/gunzaj/timechain-express',
     priceFromCoingecko: 'Bitcoin price from CoinGecko (fallback).',
   },
   settings: {
