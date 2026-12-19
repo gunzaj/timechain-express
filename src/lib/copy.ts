@@ -49,6 +49,9 @@ export const COPY = {
   },
   footer: {
     privacy: 'Data providers such as mempool.space can see your IP address and lookups. Your saved lists and settings stay in this browser.',
+    disclaimer: 'Timechain Express is a free, personal educational project and is not financial advice.',
+    contactLead: 'Questions or feedback:',
+    contactEmail: 'satoshi@timechainexpress.com',
     aboutLink: 'About this site',
     priceFromCoingecko: 'Bitcoin price from CoinGecko (fallback).',
   },
@@ -638,6 +641,8 @@ export const COPY = {
     privacyTitle: 'Privacy and honesty',
     privacyPoints: [
       'No accounts, no analytics, no cookies, no ads.',
+      'This site is served via Cloudflare, and your browser fetches live Bitcoin data directly from mempool.space (with Blockstream Esplora and CoinGecko only as fallbacks). Those services receive standard network requests, such as your IP address.',
+      "Your display preferences (such as BTC/sats or currency) are saved only in your browser's local storage.",
       'Inscription pictures and text are decoded locally from data already fetched. SVG and HTML are never rendered.',
       'The Lightning opening check and the address reuse check only run when you press their buttons.',
       'Change is always a guess, recipients means addresses, currency conversions are approximate, the next truck is a forecast, and block times can be off by an hour or two.',

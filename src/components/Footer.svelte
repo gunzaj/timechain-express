@@ -8,10 +8,17 @@
 
 <footer class="site-footer">
   <div class="footer-inner">
-    <p>
-      {COPY.footer.privacy}
-      {#if priceFromCoinGecko} {COPY.footer.priceFromCoingecko}{/if}
-    </p>
+    <div class="footer-copy">
+      <p>
+        {COPY.footer.privacy}
+        {#if priceFromCoinGecko} {COPY.footer.priceFromCoingecko}{/if}
+      </p>
+      <p class="footer-meta">
+        {COPY.footer.disclaimer}
+        {COPY.footer.contactLead}
+        <a href={`mailto:${COPY.footer.contactEmail}`}>{COPY.footer.contactEmail}</a>
+      </p>
+    </div>
     <div class="footer-links">
       <a href="#/about">{COPY.footer.aboutLink}</a>
     </div>

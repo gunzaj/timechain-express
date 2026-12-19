@@ -1225,9 +1225,18 @@ pre,
   align-items: baseline;
   justify-content: space-between;
 }
+.footer-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 .footer-inner p {
   margin: 0;
   max-width: 78ch;
+}
+.footer-meta {
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
 .footer-links {
   display: flex;
