@@ -1,0 +1,38 @@
+{
+  "name": "timechain-express",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Timechain Express: a friendly Bitcoin block explorer. Bitcoin blocks, explained as delivery trucks.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:market": "tsx tools/test-market.ts",
+    "test:explain": "tsx tools/test-explain.ts",
+    "test:find": "tsx tools/test-find.ts",
+    "test:classifier": "tsx tools/test-classifier.ts",
+    "test:phone": "tsx tools/test-phone.ts",
+    "test:429": "tsx tools/test429.ts",
+    "test:live": "tsx tools/test-live.ts",
+    "audit": "tsx tools/audit.ts",
+    "story:verify": "tsx tools/verify-story.ts",
+    "check:bundle": "tsx tools/check-bundle.ts",
+    "check:copy": "tsx tools/check-copy.ts",
+    "verify": "bash tools/verify.sh"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^5.0.3",
+    "@types/node": "^22.10.0",
+    "playwright-core": "^1.49.1",
+    "svelte": "^5.19.0",
+    "svelte-check": "^4.1.4",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.11",
+    "vitest": "^3.0.5"
+  }
+}

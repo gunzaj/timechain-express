@@ -1,0 +1,20 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+
+# local test / preview artifacts
+*.tmp.ts
+test-results/
+playwright-report/
+coverage/
+
+# logs and editor / OS noise
+*.log
+.DS_Store
+.idea/
+.vscode/
+*.local
+.env
+.env.*

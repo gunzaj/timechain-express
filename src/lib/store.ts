@@ -1,0 +1,245 @@
+import { derived, get, writable } from 'svelte/store';
+import { STORAGE_KEYS, type TokensSetting, type Units } from './config';
+import {
+  FeeReadingGate,
+  MarketTracker,
+  loadSavedRung,
+  nearestRung,
+  saveRung,
+  type MarketPollResult,
+} from './market';
+import { mempoolGate, cachedMempoolSource, mempoolSource, type DataSource, type RateGate } from './data';
+import { ExampleSource, exampleFeesRecommended, exampleProjected, exampleRecentTxs, loadFixtures } from './example';
+
+// ---------------------------------------------------------------------------
+// Settings (section 12A)
+// ---------------------------------------------------------------------------
+
+export interface Settings {
+  nerd: boolean;
+  units: Units;
+  tokens: TokensSetting;
+  sound: boolean;
+}
+
+function safeGet(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeSet(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // localStorage blocked (private mode): settings live for this tab only.
+  }
+}
+
+export function defaultSettings(): Settings {
+  return { nerd: false, units: 'btc', tokens: 'collapse', sound: false };
+}
+
+export function loadSettings(): Settings {
+  const s = defaultSettings();
+  const nerd = safeGet(STORAGE_KEYS.nerd);
+  if (nerd === '1' || nerd === 'true') s.nerd = true;
+  const units = safeGet(STORAGE_KEYS.units);
+  if (units === 'sats' || units === 'btc') s.units = units;
+  const tokens = safeGet(STORAGE_KEYS.tokens);
+  if (tokens === 'show' || tokens === 'collapse' || tokens === 'hide') s.tokens = tokens;
+  const sound = safeGet(STORAGE_KEYS.sound);
+  if (sound === '1' || sound === 'true') s.sound = true;
+  return s;
+}
+
+export const settings = writable<Settings>(loadSettings());
+
+settings.subscribe((s) => {
+  safeSet(STORAGE_KEYS.nerd, s.nerd ? '1' : '0');
+  safeSet(STORAGE_KEYS.units, s.units);
+  safeSet(STORAGE_KEYS.tokens, s.tokens);
+  safeSet(STORAGE_KEYS.sound, s.sound ? '1' : '0');
+});
+
+export function updateSetting<K extends keyof Settings>(key: K, value: Settings[K]): void {
+  settings.update((s) => ({ ...s, [key]: value }));
+}
+
+// ---------------------------------------------------------------------------
+// Relative fee market (section 6A)
+// ---------------------------------------------------------------------------
+
+export const marketRung = writable<number>(loadSavedRung() ?? nearestRung(2));
+
+export class MarketSession {
+  tracker: MarketTracker;
+  gate: FeeReadingGate;
+  hasSaved: boolean;
+
+  constructor() {
+    const saved = loadSavedRung();
+    this.hasSaved = saved != null;
+    this.tracker = new MarketTracker({
+      rung: saved ?? nearestRung(2),
+      onSave: (rung) => {
+        saveRung(rung);
+        marketRung.set(rung);
+      },
+    });
+    this.gate = new FeeReadingGate(this.tracker);
+    marketRung.set(this.tracker.rung);
+  }
+
+  /**
+   * Feed one halfHourFee reading. The first reading after a reload initialises
+   * the rung when nothing was saved; later readings go through the dead band,
+   * the 3-poll confirmation and the 2.5x jump (never closer than 25 s apart).
+   */
+  feed(estimate: number, now = Date.now()): MarketPollResult {
+    if (!Number.isFinite(estimate) || estimate <= 0) {
+      return { rung: this.tracker.rung, changed: false };
+    }
+    if (!this.hasSaved) {
+      this.hasSaved = true;
+      this.gate.init(estimate);
+      saveRung(this.tracker.rung);
+      marketRung.set(this.tracker.rung);
+      return { rung: this.tracker.rung, changed: true };
+    }
+    const result = this.gate.feed(estimate, now);
+    if (result) {
+      marketRung.set(result.rung);
+      return result;
+    }
+    return { rung: this.tracker.rung, changed: false };
+  }
+}
+
+export const marketSession = new MarketSession();
+
+// ---------------------------------------------------------------------------
+// 429 gate view for the banner
+// ---------------------------------------------------------------------------
+
+export interface GateInfo {
+  paused: boolean;
+  pausedUntil: number;
+  pauseMs: number;
+  repeats: number;
+  resumeSeq: number;
+  tick: number;
+}
+
+export const gateInfo = writable<GateInfo>({
+  paused: false,
+  pausedUntil: 0,
+  pauseMs: 0,
+  repeats: 0,
+  resumeSeq: 0,
+  tick: Date.now(),
+});
+
+let gateTimer: ReturnType<typeof setTimeout> | null = null;
+let wasPaused = false;
+
+export function watchGate(gate: RateGate = mempoolGate): () => void {
+  const sync = () => {
+    const now = Date.now();
+    const remaining = gate.remainingMs(now);
+    const paused = remaining > 0;
+    const justResumed = wasPaused && !paused;
+    wasPaused = paused;
+    gateInfo.update((g) => ({
+      paused,
+      pausedUntil: gate.pausedUntil,
+      pauseMs: gate.pauseMs,
+      repeats: gate.repeats,
+      resumeSeq: g.resumeSeq + (justResumed ? 1 : 0),
+      tick: now,
+    }));
+    if (gateTimer) clearTimeout(gateTimer);
+    gateTimer = null;
+    if (paused) {
+      gateTimer = setTimeout(sync, remaining + 30);
+    }
+  };
+  const unsub = gate.subscribe(() => sync());
+  return () => {
+    unsub();
+    if (gateTimer) clearTimeout(gateTimer);
+    gateTimer = null;
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Example mode, toast, live state shell
+// ---------------------------------------------------------------------------
+
+export const exampleMode = writable<boolean>(false);
+
+export interface ToastData {
+  height: number;
+  txCount: number;
+  seq: number;
+}
+
+export const toastData = writable<ToastData | null>(null);
+
+export function showToast(height: number, txCount: number): void {
+  toastData.update((old) => ({ height, txCount, seq: (old?.seq ?? 0) + 1 }));
+}
+
+// ---------------------------------------------------------------------------
+// Source selection (never calls fetch directly from a screen)
+// ---------------------------------------------------------------------------
+
+let exampleSource: ExampleSource | null = null;
+
+export async function getSource(): Promise<DataSource> {
+  if (get(exampleMode)) {
+    if (!exampleSource) {
+      const fixtures = await loadFixtures();
+      exampleSource = new ExampleSource(fixtures);
+    }
+    return exampleSource;
+  }
+  return cachedMempoolSource;
+}
+
+/** Raw source used by the live engine (no cache for tip and queue). */
+export function rawSource(): typeof mempoolSource {
+  return mempoolSource;
+}
+
+/** Build the initial example-mode live payload once fixtures are loaded. */
+export async function buildExampleLive() {
+  const fixtures = await loadFixtures();
+  const source = exampleSource ?? new ExampleSource(fixtures);
+  exampleSource = source;
+  const blocks = await source.getRecentBlocks();
+  const tip = await source.getTip();
+  const projected = exampleProjected(fixtures);
+  const mempool = { count: projected[0]?.nTx ?? 0, vsize: projected[0]?.blockVSize ?? 0 };
+  return {
+    tipBlock: blocks[0] ?? null,
+    tip,
+    blocks,
+    projected,
+    mempool,
+    price: await source.getPriceNow(),
+    fees: exampleFeesRecommended(),
+    difficulty: await source.getDifficultyAdjustment(),
+    recentTxs: exampleRecentTxs(fixtures),
+  };
+}
+
+export const exampleFeeds = { exampleFeesRecommended, exampleProjected, exampleRecentTxs };
+
+// Re-export for screens that only need the market rung value.
+export const marketRungValue = derived(marketRung, (r) => r);
+
+/** The usual-price rung used for painting parcels. Example mode shows example shades. */
+export const currentMarket = derived([marketRung, exampleMode], ([r, ex]) => (ex ? 2 : r));

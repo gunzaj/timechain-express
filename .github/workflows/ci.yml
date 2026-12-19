@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript
+        run: npx tsc --noEmit -p tsconfig.json
+
+      - name: Svelte check
+        run: npm run check
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Tool tests (no browser)
+        run: |
+          npm run test:market
+          npm run test:explain
+          npm run test:find
+          npm run test:classifier
+
+      - name: Classifier audit (bundled fixtures)
+        run: npm run audit
+
+      - name: Copy centralisation
+        run: npm run check:copy
+
+      - name: Production build
+        run: npm run build
+
+      - name: Bundle budget
+        run: npm run check:bundle
+
+      - name: Locate or install Chrome for browser tests
+        run: |
+          CHROME="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser || true)"
+          if [ -z "$CHROME" ]; then
+            npx playwright-core install chromium
+          else
+            echo "CHROME_PATH=$CHROME" >> "$GITHUB_ENV"
+          fi
+
+      - name: Browser tests
+        run: |
+          npm run test:429
+          npm run test:phone
+          npm run test:live

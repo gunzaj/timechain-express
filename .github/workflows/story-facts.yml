@@ -1,0 +1,21 @@
+name: Story facts
+
+# Re-checks every Milestones card's height, date, amounts and txid against
+# mempool.space. Runs weekly and on demand (live network, so not on every push).
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+jobs:
+  verify-story:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: ./story-facts/verify.sh

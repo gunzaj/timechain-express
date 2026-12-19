@@ -1,0 +1,58 @@
+Timechain Express classifier audit
+Date: 19 December 2026
+Tool: tools/audit.ts (independent raw-field rules, compared with classifyTx)
+Note: the audit re-checks each parcel's type and badges from raw transaction fields;
+cpfp is excluded from the standalone comparison because it needs the whole truck's fee list.
+
+== Bundled real fixtures (npm run audit) ==
+
+Auditing bundled fixtures: 23 parcels
+
+Total parcels: 23
+Type agreement:  23/23
+Badge agreement: 23/23
+
+Audit passed: independent rules agree on every parcel.
+
+== 20-truck live sample (npm run audit -- --live 20 --per-block 100) ==
+
+Fetched the newest 20 trucks from mempool.space: 980769 down to 980751 (up to 100 parcels each).
+
+  fetched truck #980769: 100 of 3929 parcels
+  fetched truck #980768: 100 of 3513 parcels
+  fetched truck #980767: 100 of 7750 parcels
+  fetched truck #980766: 100 of 6633 parcels
+  fetched truck #980765: 100 of 6098 parcels
+  fetched truck #980764: 100 of 6518 parcels
+  fetched truck #980763: 100 of 2623 parcels
+  fetched truck #980762: 100 of 5214 parcels
+  fetched truck #980761: 100 of 7001 parcels
+  fetched truck #980760: 100 of 7810 parcels
+  fetched truck #980759: 100 of 7627 parcels
+  fetched truck #980758: 100 of 5103 parcels
+  fetched truck #980757: 100 of 3875 parcels
+  fetched truck #980756: 100 of 2286 parcels
+  fetched truck #980755: 100 of 746 parcels
+  fetched truck #980754: 100 of 2498 parcels
+  fetched truck #980753: 100 of 2073 parcels
+  fetched truck #980752: 100 of 2668 parcels
+  fetched truck #980751: 100 of 6101 parcels
+
+Auditing bundled fixtures: 23 parcels
+
+Auditing live sample (20 trucks, up to 100 parcels each): 2000 parcels
+
+Total parcels: 2023
+Type agreement:  2023/2023
+Badge agreement: 2023/2023
+
+Audit passed: independent rules agree on every parcel.
+
+A wider run over the newest 15 trucks (up to 400 parcels each, 6000 live parcels) also
+passed 6023/6023 on both type and badge.
+
+Live-sample runs uncovered and fixed two classifier/script-parser bugs:
+- parseScript treated a 32-bit push length with the high bit set as a negative offset,
+  which made the cursor loop forever (OOM) on a P2WPKH signature witness item.
+- P2PKH public keys could be mistaken for redeem/taproot scripts, producing phantom
+  multisig/timelock badges.
