@@ -4,6 +4,7 @@
   import { formatInt } from '../lib/format';
   import { computeHalving } from '../lib/halving';
   import { live } from '../lib/live';
+  import { navigate } from '../lib/router';
   import { getSource } from '../lib/store';
   import type { Block } from '../lib/types';
   import Icon from '../components/Icon.svelte';
@@ -16,6 +17,23 @@
   let loadError = '';
   let noMore = false;
   let loadedOnce = false;
+  let jumpHeight = '';
+  let jumpError = false;
+
+  function jumpToTruck() {
+    const cleaned = jumpHeight.replace(/[,\s#]/g, '');
+    if (!/^\d+$/.test(cleaned)) {
+      jumpError = true;
+      return;
+    }
+    const n = Number(cleaned);
+    if (!Number.isSafeInteger(n) || n < 0 || (tip != null && n > tip)) {
+      jumpError = true;
+      return;
+    }
+    jumpError = false;
+    navigate(`/truck/${n}`);
+  }
 
   $: merged = mergeBlocks($liveState.recentBlocks, older);
   $: blocks = merged;
@@ -86,6 +104,24 @@
         <a href="#/story">{COPY.nav.storyDesktop}</a>
       </div>
     {/if}
+    <form class="convoy-jump" on:submit|preventDefault={jumpToTruck}>
+      <label for="convoy-jump-input">{COPY.convoy.jumpLabel}</label>
+      <div class="convoy-jump-field">
+        <input
+          id="convoy-jump-input"
+          type="text"
+          inputmode="numeric"
+          bind:value={jumpHeight}
+          on:input={() => (jumpError = false)}
+          placeholder={COPY.convoy.jumpPlaceholder}
+          aria-invalid={jumpError}
+        />
+        <button class="btn secondary small" type="submit">{COPY.convoy.jumpGo}</button>
+      </div>
+      {#if jumpError}
+        <small class="form-error" role="alert">{COPY.convoy.jumpError}</small>
+      {/if}
+    </form>
   </div>
 
   {#if blocks.length === 0}

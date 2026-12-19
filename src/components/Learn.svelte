@@ -74,6 +74,7 @@
 <style>
   .learn {
     background: var(--paper-soft);
+    border: 1px solid var(--line);
     border-radius: 14px;
     padding: 0 14px;
     font-size: 15px;
@@ -93,9 +94,15 @@
     border: none;
     background: none;
   }
-  .learn-toggle :global(svg:last-child) { margin-left: auto; }
+  .learn-toggle :global(svg:last-child) {
+    margin-left: auto;
+    transition: transform 0.2s var(--ease-out);
+  }
   .learn-toggle[aria-expanded=true] :global(svg:last-child) { transform: rotate(180deg); }
   .learn-toggle:hover, summary:hover, summary::marker { color: var(--orange); }
   details { border-top: 1px dashed var(--line-strong); }
   p { margin: 0; padding-bottom: 12px; color: var(--ink-soft); max-width: 68ch; }
+  @media (prefers-reduced-motion: reduce) {
+    .learn-toggle :global(svg:last-child) { transition: none; }
+  }
 </style>

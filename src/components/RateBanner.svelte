@@ -1,15 +1,35 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { COPY, fillCopy } from '../lib/copy';
   import { gateInfo } from '../lib/store';
   import Icon from './Icon.svelte';
 
-  $: remainingSec = Math.max(0, Math.ceil(($gateInfo.pausedUntil - $gateInfo.tick) / 1000));
+  let now = Date.now();
+  let timer: ReturnType<typeof setInterval> | null = null;
+
+  function stopTick() {
+    if (timer) clearInterval(timer);
+    timer = null;
+  }
+
+  $: if ($gateInfo.paused) {
+    now = Date.now();
+    if (!timer) {
+      timer = setInterval(() => {
+        now = Date.now();
+      }, 1000);
+    }
+  } else {
+    stopTick();
+  }
+
+  onDestroy(stopTick);
+
+  $: remainingSec = Math.max(0, Math.ceil(($gateInfo.pausedUntil - now) / 1000));
   $: text =
-    remainingSec > 60
+    remainingSec > 3
       ? fillCopy(COPY.rateLimit.bannerSeconds, { seconds: remainingSec })
-      : remainingSec > 3
-        ? fillCopy(COPY.rateLimit.bannerSeconds, { seconds: remainingSec })
-        : COPY.rateLimit.banner;
+      : COPY.rateLimit.banner;
 </script>
 
 {#if $gateInfo.paused}

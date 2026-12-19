@@ -317,6 +317,18 @@
     }
   }
 
+  function pickQuickMoment(moment: (typeof TIME.quickMoments)[number]) {
+    if (searching || $exampleMode) return;
+    name = moment.name;
+    dateStr = moment.date;
+    timeStr = moment.time;
+    tz = moment.tz;
+    const parsed = zonedToUnix(moment.date, moment.time, moment.tz);
+    if (parsed.ok && parsed.ts != null) {
+      navigate(buildFindHash({ ts: parsed.ts, tz: moment.tz, name: moment.name }));
+    }
+  }
+
 </script>
 
 <div>
@@ -382,6 +394,17 @@
           {#if infoNote}
             <p class="info-note" role="status">{infoNote}</p>
           {/if}
+
+          <div class="quick-moments">
+            <span class="quick-moments-label">{TIME.quickTitle}</span>
+            <div class="quick-moments-row">
+              {#each TIME.quickMoments as m (m.date + m.time)}
+                <button type="button" class="quick-chip" disabled={searching} on:click={() => pickQuickMoment(m)}>
+                  {m.label}
+                </button>
+              {/each}
+            </div>
+          </div>
 
           <div class="btn-row">
             <button class="btn" type="submit" disabled={searching}>

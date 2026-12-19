@@ -37,4 +37,10 @@ export const TIME = {
   drawError: 'Ticket preview unavailable in this browser. You can still copy the link.',
   invalidMoment: 'This link has an invalid date or timezone. Choose a new moment below.',
   sources: { mempool: 'mempool.space', esplora: 'Esplora' },
+  quickTitle: 'Try a famous moment',
+  quickMoments: [
+    { label: 'New Year 2015', name: 'New Year 2015', date: '2015-01-01', time: '00:00', tz: 'UTC' },
+    { label: '2020 Halving', name: '2020 Halving', date: '2020-05-11', time: '19:24', tz: 'UTC' },
+    { label: 'Bitcoin hits $100k', name: 'Bitcoin hits $100,000', date: '2024-12-05', time: '02:30', tz: 'UTC' },
+  ],
 } as const;

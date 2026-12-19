@@ -2,7 +2,10 @@
   import { COPY, fillCopy } from '../lib/copy';
   import { formatInt } from '../lib/format';
   import { classifyTx, type Classification } from '../lib/classify';
+  import type { Units } from '../lib/config';
+  import { live } from '../lib/live';
   import { exampleMode, getSource, settings } from '../lib/store';
+  import type { Tx } from '../lib/types';
   import { isTokenKind } from '../lib/view';
   import { BADGES, TYPES, type TypeDefinition } from '../lib/typesTable';
   import BadgePills from '../components/BadgePills.svelte';
@@ -10,15 +13,30 @@
   import Sentence from '../components/Sentence.svelte';
   import Sticker from '../components/Sticker.svelte';
 
+  const liveState = live.state;
+
   interface ExampleState {
     status: 'loading' | 'done' | 'missing';
+    tx?: Tx;
     cls?: Classification;
   }
 
-  let examples: Record<string, ExampleState> = {};
+  let rawExamples: Record<string, ExampleState> = {};
   let expanded = new Set<string>();
   let override: 'show' | null = null;
   let seq = 0;
+
+  $: units = $settings.units as Units;
+  $: price = $liveState.price;
+  $: examples = (() => {
+    const out: Record<string, ExampleState> = {};
+    for (const [id, entry] of Object.entries(rawExamples)) {
+      out[id] = entry.status === 'done' && entry.tx
+        ? { status: 'done', tx: entry.tx, cls: classifyTx(entry.tx, { units, price }) }
+        : entry;
+    }
+    return out;
+  })();
 
   // The gallery respects the saved token setting (Show / Collapse / Hide).
   // "Show all" reveals the token types locally without changing the setting.
@@ -46,14 +64,14 @@
     for (const t of TYPES) {
       if (t.example) next[t.id] = { status: 'loading' };
     }
-    examples = next;
+    rawExamples = next;
     let source;
     try {
       source = await getSource();
     } catch {
       const missing: Record<string, ExampleState> = {};
       for (const t of TYPES) if (t.example) missing[t.id] = { status: 'missing' };
-      if (mySeq === seq) examples = missing;
+      if (mySeq === seq) rawExamples = missing;
       return;
     }
     await Promise.all(
@@ -61,12 +79,11 @@
         if (!t.example) return;
         try {
           const tx = await source.getTx(t.example.txid);
-          const cls = classifyTx(tx, { units: 'btc' });
           if (mySeq !== seq) return;
-          examples = { ...examples, [t.id]: { status: 'done', cls } };
+          rawExamples = { ...rawExamples, [t.id]: { status: 'done', tx } };
         } catch {
           if (mySeq !== seq) return;
-          examples = { ...examples, [t.id]: { status: 'missing' } };
+          rawExamples = { ...rawExamples, [t.id]: { status: 'missing' } };
         }
       }),
     );

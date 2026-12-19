@@ -1,11 +1,38 @@
 import { LOCALE, SATS_PER_BTC, type Units } from './config';
 import { currencySymbol } from './currency';
 
-export const intlNumber = (locale = LOCALE) => new Intl.NumberFormat(locale);
+const numFmtCache = new Map<string, Intl.NumberFormat>();
+const dateFmtCache = new Map<string, Intl.DateTimeFormat>();
+
+function getNumberFormat(locale: string, opts?: Intl.NumberFormatOptions): Intl.NumberFormat {
+  const key = opts
+    ? `${locale}|${opts.minimumFractionDigits ?? ''}|${opts.maximumFractionDigits ?? ''}|${opts.useGrouping ?? ''}`
+    : locale;
+  let fmt = numFmtCache.get(key);
+  if (!fmt) {
+    if (numFmtCache.size > 64) numFmtCache.clear();
+    fmt = new Intl.NumberFormat(locale, opts);
+    numFmtCache.set(key, fmt);
+  }
+  return fmt;
+}
+
+function getDateFormat(locale: string, opts: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${locale}|${opts.timeZone ?? ''}|${opts.year ?? ''}|${opts.month ?? ''}|${opts.day ?? ''}|${opts.hour ?? ''}|${opts.minute ?? ''}|${opts.hour12 ?? ''}`;
+  let fmt = dateFmtCache.get(key);
+  if (!fmt) {
+    if (dateFmtCache.size > 64) dateFmtCache.clear();
+    fmt = new Intl.DateTimeFormat(locale, opts);
+    dateFmtCache.set(key, fmt);
+  }
+  return fmt;
+}
+
+export const intlNumber = (locale = LOCALE) => getNumberFormat(locale);
 
 export function formatSats(sats: number, locale = LOCALE): string {
   const n = Math.round(sats);
-  return `${new Intl.NumberFormat(locale).format(n)} sats`;
+  return `${getNumberFormat(locale).format(n)} sats`;
 }
 
 export function formatBtc(sats: number, locale = LOCALE): string {
@@ -21,7 +48,7 @@ export function formatBtc(sats: number, locale = LOCALE): string {
   } else {
     maxFrac = 8;
   }
-  const num = new Intl.NumberFormat(locale, {
+  const num = getNumberFormat(locale, {
     minimumFractionDigits: minFrac,
     maximumFractionDigits: maxFrac,
     useGrouping: true,
@@ -36,7 +63,7 @@ export function formatAmount(sats: number, units: Units, locale = LOCALE): strin
 /** Fiat value with no symbol. 100+ has no decimals, 0.01..100 has two. */
 function formatFiatNumber(eur: number, locale = LOCALE): string {
   const decimals = eur >= 100 ? 0 : 2;
-  return new Intl.NumberFormat(locale, {
+  return getNumberFormat(locale, {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   }).format(eur);
@@ -123,32 +150,32 @@ export function formatDateTimeLocal(ts: number, tz?: string, locale = LOCALE): s
     hour12: false,
   };
   if (tz) opts.timeZone = tz;
-  return new Intl.DateTimeFormat(locale, opts).format(d);
+  return getDateFormat(locale, opts).format(d);
 }
 
 export function formatDateLong(ts: number, tz?: string, locale = LOCALE): string {
   const d = new Date(ts * 1000);
   const opts: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'long', day: 'numeric' };
   if (tz) opts.timeZone = tz;
-  return new Intl.DateTimeFormat(locale, opts).format(d);
+  return getDateFormat(locale, opts).format(d);
 }
 
 export function formatDateMedium(ts: number, tz?: string, locale = LOCALE): string {
   const d = new Date(ts * 1000);
   const opts: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'short', day: 'numeric' };
   if (tz) opts.timeZone = tz;
-  return new Intl.DateTimeFormat(locale, opts).format(d);
+  return getDateFormat(locale, opts).format(d);
 }
 
 export function formatTime(ts: number, tz?: string, locale = LOCALE): string {
   const d = new Date(ts * 1000);
   const opts: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', hour12: false };
   if (tz) opts.timeZone = tz;
-  return new Intl.DateTimeFormat(locale, opts).format(d);
+  return getDateFormat(locale, opts).format(d);
 }
 
 export function formatMonthYear(ms: number, locale = LOCALE): string {
-  return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(new Date(ms));
+  return getDateFormat(locale, { month: 'long', year: 'numeric' }).format(new Date(ms));
 }
 
 export function formatUtcStamp(ts: number): string {
@@ -233,7 +260,7 @@ export function formatRewardBtc(btc: number): string {
 
 
 export function formatInt(n: number): string {
-  return new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 }).format(Math.round(n));
+  return getNumberFormat(LOCALE, { maximumFractionDigits: 0 }).format(Math.round(n));
 }
 
 export function rateUnit(rate: number): string {
@@ -258,5 +285,5 @@ export function capitalize(s: string): string {
 
 export function formatParcels(count: number, locale = LOCALE): string {
   if (count === 1) return '1 parcel';
-  return `${new Intl.NumberFormat(locale).format(count)} parcels`;
+  return `${getNumberFormat(locale).format(count)} parcels`;
 }

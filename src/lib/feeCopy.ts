@@ -16,4 +16,10 @@ export const feeCopy = {
   noPrice: 'Bitcoin price unavailable. Fees shown in sats.',
   example: 'Example rates',
   offline: 'Offline: showing the last known rates.',
+  presetsLabel: 'Common payment sizes',
+  presets: [
+    { size: 140, label: 'Simple' },
+    { size: 250, label: 'Standard' },
+    { size: 420, label: 'Multi-input' },
+  ],
 };

@@ -35,42 +35,37 @@ export function squarify(values: number[], x: number, y: number, w: number, h: n
   let start = 0;
   while (start < order.length) {
     const side = Math.min(rw, rh);
-    let row = [order[start]];
-    start += 1;
+    const side2 = side * side;
+    const rowStart = start;
+    let rowEnd = start + 1;
+    let rowSum = order[rowStart].v;
+    // `order` is sorted descending, so max is always first and min is always last.
+    const maxV = order[rowStart].v;
+    let minV = maxV;
+    let currentWorst = Math.max((side2 * maxV) / (rowSum * rowSum), (rowSum * rowSum) / (side2 * minV));
 
-    const worst = (rowVals: { v: number; i: number }[]): number => {
-      const sum = rowVals.reduce((a, b) => a + b.v, 0);
-      if (sum <= 0) return Infinity;
-      const side2 = side * side;
-      const sum2 = sum * sum;
-      let mx = 0;
-      let mn = Infinity;
-      for (const r of rowVals) {
-        if (r.v > mx) mx = r.v;
-        if (r.v < mn) mn = r.v;
-      }
-      return Math.max((side2 * mx) / sum2, sum2 / (side2 * mn));
-    };
-
-    let currentWorst = worst(row);
-    while (start < order.length) {
-      const nextRow = [...row, order[start]];
-      const nextWorst = worst(nextRow);
+    while (rowEnd < order.length) {
+      const nextV = order[rowEnd].v;
+      const nextSum = rowSum + nextV;
+      const nextSum2 = nextSum * nextSum;
+      const nextWorst = Math.max((side2 * maxV) / nextSum2, nextSum2 / (side2 * nextV));
       if (nextWorst <= currentWorst) {
-        row = nextRow;
+        rowSum = nextSum;
+        minV = nextV;
         currentWorst = nextWorst;
-        start += 1;
+        rowEnd += 1;
       } else {
         break;
       }
     }
+    start = rowEnd;
 
-    const rowSum = row.reduce((a, b) => a + b.v, 0);
     if (rw >= rh) {
       // Lay out row as a column on the left.
       const colW = rh > 0 ? rowSum / rh : 0;
       let cy = ry;
-      for (const r of row) {
+      for (let k = rowStart; k < rowEnd; k += 1) {
+        const r = order[k];
         const itemH = colW > 0 ? r.v / colW : 0;
         out[r.i] = { x: rx, y: cy, w: colW, h: itemH, value: safe[r.i], index: r.i };
         cy += itemH;
@@ -81,7 +76,8 @@ export function squarify(values: number[], x: number, y: number, w: number, h: n
       // Lay out row horizontally along the top.
       const rowH = rw > 0 ? rowSum / rw : 0;
       let cx = rx;
-      for (const r of row) {
+      for (let k = rowStart; k < rowEnd; k += 1) {
+        const r = order[k];
         const itemW = rowH > 0 ? r.v / rowH : 0;
         out[r.i] = { x: cx, y: ry, w: itemW, h: rowH, value: safe[r.i], index: r.i };
         cx += itemW;

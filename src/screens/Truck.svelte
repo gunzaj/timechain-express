@@ -3,7 +3,7 @@
   import { COPY, fillCopy } from '../lib/copy';
   import { BLOCK_CAPACITY_VB, type Units } from '../lib/config';
   import { classifyTx, nerdSentenceLine, type BlockCtx, type Classification } from '../lib/classify';
-  import { formatFiat, formatDateLong, formatFullness, formatInt, formatRate } from '../lib/format';
+  import { formatFiat, formatDateLong, formatFullness, formatInt, formatRate, shortId } from '../lib/format';
   import { live } from '../lib/live';
   import { OFFLINE } from '../lib/offlineCopy';
   import { rememberBlock, rememberPreview, savedBlocks, savedPage, savedSummary } from '../lib/savedBlocks';
@@ -22,7 +22,7 @@
   import Sentence from '../components/Sentence.svelte';
   import SentenceLegend from '../components/SentenceLegend.svelte';
   import Sticker from '../components/Sticker.svelte';
-  import TruckSVG from '../components/TruckSVG.svelte';
+  import TruckSVG, { type InspectedParcel } from '../components/TruckSVG.svelte';
   import type { TruckParcel } from '../lib/truck';
 
   export let height: number | null;
@@ -46,6 +46,8 @@
   let loadingTxs = false;
   let txError = '';
   let revealed = new Set<string>();
+  let activeKind: string | null = null;
+  let inspected: InspectedParcel | null = null;
 
   let loadKey = '';
   let loadSeq = 0;
@@ -84,6 +86,8 @@
     txs = [];
     classified = [];
     revealed = new Set();
+    activeKind = null;
+    inspected = null;
     summaryRows = [];
     summaryCtx = [];
     loadedCount = 0;
@@ -269,7 +273,23 @@
 
 <div>
   <div class="truck-page-head">
-    <a class="back-link" href="#/convoy"><Icon name="chevronLeft" size={16} /> {COPY.truck.back}</a>
+    <div class="truck-nav">
+      <a class="back-link" href="#/convoy"><Icon name="chevronLeft" size={16} /> {COPY.truck.back}</a>
+      {#if block}
+        <div class="truck-step-links">
+          {#if block.height > 0}
+            <a class="btn secondary small" href={`#/truck/${block.height - 1}`}>
+              <Icon name="chevronLeft" size={15} /> {fillCopy(COPY.truck.prevTruck, { height: formatInt(block.height - 1) })}
+            </a>
+          {/if}
+          {#if $liveState.tip == null || block.height < $liveState.tip.height}
+            <a class="btn secondary small" href={`#/truck/${block.height + 1}`}>
+              {fillCopy(COPY.truck.nextTruck, { height: formatInt(block.height + 1) })} <Icon name="chevronRight" size={15} />
+            </a>
+          {/if}
+        </div>
+      {/if}
+    </div>
   </div>
 
   {#if height === null}
@@ -330,6 +350,7 @@
               maxParcels={$isPhone ? 60 : 110}
               vertical={$isPhone}
               ariaLabel={truckAria}
+              oninspect={(info) => (inspected = info)}
             />
           {:else}
             <div class="loading-inline" style="justify-content:center;padding:30px 0">
@@ -350,6 +371,31 @@
             </div>
           {/if}
         </div>
+        {#if !$isPhone && summaryRows.length > 0}
+          <div class="inspect-bar" class:active={inspected !== null} aria-live="polite">
+            {#if inspected?.hatch}
+              <span class="inspect-dot pile"></span>
+              <span class="inspect-text">
+                {fillCopy(COPY.depot.inspectPile, {
+                  count: formatInt(inspected.restCount ?? 0),
+                  pct: inspected.pctText,
+                })}
+              </span>
+            {:else if inspected?.txid && inspected.tier}
+              <span class={`inspect-dot ${inspected.tier}`}></span>
+              <span class="inspect-text">
+                {fillCopy(COPY.depot.inspectParcel, {
+                  tier: COPY.depot.tierNames[inspected.tier],
+                  pct: inspected.pctText,
+                  rate: formatRate(inspected.rate ?? 0),
+                })}
+              </span>
+              <code class="inspect-id">{shortId(inspected.txid, 6, 4)}</code>
+            {:else}
+              <span class="inspect-prompt">{COPY.depot.inspectPrompt}</span>
+            {/if}
+          </div>
+        {/if}
       </section>
 
       {#if !savedAt}
@@ -375,13 +421,27 @@
         {#if tally.length > 0}
           <div style="margin-bottom:14px">
             <h3 style="font-size:16px">{COPY.truck.tallyTitle}</h3>
-            <div class="tally-strip">
+            <div class="tally-strip" role="group" aria-label={COPY.truck.tallyTitle}>
+              <button
+                type="button"
+                class="tally-item tally-btn"
+                aria-pressed={activeKind === null}
+                on:click={() => (activeKind = null)}
+              >
+                <span>{COPY.truck.filterAll}</span>
+                <span class="tally-count">{formatInt(classified.length)}</span>
+              </button>
               {#each tally as [kind, count] (kind)}
-                <span class="tally-item">
+                <button
+                  type="button"
+                  class="tally-item tally-btn"
+                  aria-pressed={activeKind === kind}
+                  on:click={() => (activeKind = activeKind === kind ? null : kind)}
+                >
                   <Sticker {kind} size={16} />
                   <span>{typeName(kind)}</span>
                   <span class="tally-count">{formatInt(count)}</span>
-                </span>
+                </button>
               {/each}
             </div>
           </div>
@@ -408,7 +468,7 @@
           <div class="parcel-list">
             {#each txs as tx, i (tx.txid)}
               {@const c = classified[i]}
-              {#if c}
+              {#if c && (activeKind === null || c.kind === activeKind)}
                 {#if isTokenKind(c.kind) && tokensSetting === 'collapse' && !revealed.has(tx.txid)}
                   <div class="token-collapsed">
                     <ParcelIcon kind={c.kind} size={40} />

@@ -9,6 +9,16 @@
     return () => clearInterval(timer);
   });
 
+  export interface InspectedParcel {
+    hatch?: boolean;
+    txid?: string;
+    pctText: string;
+    rate?: number;
+    tier?: Tier;
+    vsize?: number;
+    restCount?: number;
+  }
+
   export const depotSky = derived([settings, hour], ([$settings, hour]) => {
     if ($settings.theme === 'midnight' || hour < 6 || hour >= 19) return 'night';
     return hour >= 17 ? 'sunset' : 'day';
@@ -33,8 +43,13 @@
   export let ariaLabel = '';
   export let interactive = true;
   export let motion: 'idle' | 'leaving' | 'entering' = 'idle';
+  export let oninspect: ((info: InspectedParcel | null) => void) | undefined = undefined;
   $: night = $depotSky === 'night';
   $: sunset = $depotSky === 'sunset';
+
+  function emitInspect(info: InspectedParcel | null) {
+    oninspect?.(info);
+  }
 
   let mounted = false;
   onMount(() => { mounted = true; });
@@ -172,8 +187,8 @@
 >
   <defs>
     <pattern id={vertical ? 'hatch-v' : 'hatch-h'} width="11" height="11" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <rect width="11" height="11" fill="#EFE5D1" />
-      <line x1="0" y1="0" x2="0" y2="11" stroke="#CBB996" stroke-width="2.2" />
+      <rect width="11" height="11" fill="var(--hatch-bg)" />
+      <line x1="0" y1="0" x2="0" y2="11" stroke="var(--hatch-line)" stroke-width="2.2" />
     </pattern>
     <linearGradient id={vertical ? 'cargo-v' : 'cargo-h'} x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#FBF1DE" />
@@ -205,7 +220,7 @@
       <g fill="#fff3c6">
         <circle cx="88" cy="64" r="47" opacity=".08" />
         <path d="M96 34a31 31 0 1 0 21 45A33 33 0 0 1 96 34" />
-        <path d="M153 36l2 8 8 2-8 2-2 8-2-8-8-2 8-2zM759 47l2 9 9 2-9 2-2 9-2-9-9-2 9-2zM838 82l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" />
+        <path class="night-stars" d="M153 36l2 8 8 2-8 2-2 8-2-8-8-2 8-2zM759 47l2 9 9 2-9 2-2 9-2-9-9-2 9-2zM838 82l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" />
         <path d="M24 32h.1M41 97h.1M135 86h.1M178 18h.1M233 30h.1M310 14h.1M369 27h.1M482 18h.1M533 31h.1M622 15h.1M711 34h.1M729 85h.1M795 20h.1M866 47h.1M809 65h.1M880 110h.1" stroke="#fff8da" stroke-width="3.5" stroke-linecap="round" />
       </g>
     {:else if sunset}
@@ -257,7 +272,7 @@
     </g>
   {/if}
 
-  <g class="truck-anim" class:leaving={motion === 'leaving'} class:entering={motion === 'entering'}>
+  <g class="truck-anim" class:idle={motion === 'idle'} class:leaving={motion === 'leaving'} class:entering={motion === 'entering'}>
   {#if !vertical}
     <ellipse class="ambient-shadow" cx="503" cy="328" rx="366" ry="10" opacity=".17" />
     <!-- soft idle puffs at the tailpipe while the truck waits -->
@@ -371,6 +386,8 @@
         class="hatch-pile"
         role="img"
         aria-label={hatchAria(r.restCount ?? 0, r.pctText ?? '')}
+        on:mouseenter={() => emitInspect({ hatch: true, restCount: r.restCount ?? 0, pctText: r.pctText ?? '' })}
+        on:mouseleave={() => emitInspect(null)}
       >
         <title>{hatchTitle(r.restCount ?? 0, r.pctText ?? '')}</title>
         <rect
@@ -380,7 +397,7 @@
           height={Math.max(0, r.h - 3)}
           rx={Math.min(7, r.w / 5, r.h / 5)}
           fill={`url(#${vertical ? 'hatch-v' : 'hatch-h'})`}
-          stroke="#A89B84"
+          stroke="var(--hatch-stroke)"
           stroke-width="1.8"
           stroke-dasharray="5 4"
         />
@@ -394,8 +411,8 @@
               width={pillW}
               height="28"
               rx="14"
-              fill="#FFFDF8"
-              stroke="#C9B994"
+              fill="var(--pile-pill-bg)"
+              stroke="var(--pile-pill-border)"
               stroke-width="1.5"
             />
             <text
@@ -405,7 +422,7 @@
               font-family="Figtree, sans-serif"
               font-weight="700"
               font-size={r.w > 170 ? 12.5 : 11}
-              fill="#4A4132"
+              fill="var(--pile-pill-ink)"
             >{label}</text>
           </g>
         {/if}
@@ -422,6 +439,10 @@
           class="parcel-link"
           href={`#/tx/${p.txid}`}
           aria-label={parcelAria(p, tier, r.pctText ?? '')}
+          on:mouseenter={() => emitInspect({ txid: p.txid, pctText: r.pctText ?? '', rate: p.rate, tier, vsize: p.vsize })}
+          on:mouseleave={() => emitInspect(null)}
+          on:focus={() => emitInspect({ txid: p.txid, pctText: r.pctText ?? '', rate: p.rate, tier, vsize: p.vsize })}
+          on:blur={() => emitInspect(null)}
         >
           <title>{`${parcelAria(p, tier, r.pctText ?? '')} · ${fillCopy(COPY.depot.shareOfTruck, { pct: r.pctText ?? '' })}`}</title>
           <rect
@@ -519,6 +540,12 @@
     --hill: #90b5a1;
     --field: #709784;
     --pine: #416c65;
+    --hatch-bg: #efe5d1;
+    --hatch-line: #cbb996;
+    --hatch-stroke: #a89b84;
+    --pile-pill-bg: #fffdf8;
+    --pile-pill-border: #c9b994;
+    --pile-pill-ink: #4a4132;
     overflow: hidden;
     border-radius: 14px;
   }
@@ -543,6 +570,12 @@
     --road-hi: #40506a;
     --road-lo: #263349;
     --line-strong: #77869a;
+    --hatch-bg: #e7d9bf;
+    --hatch-line: #bea67f;
+    --hatch-stroke: #8e7a5b;
+    --pile-pill-bg: #1e2d40;
+    --pile-pill-border: #566e87;
+    --pile-pill-ink: #fff4da;
   }
   .portrait-cab rect,
   .portrait-cab line {
@@ -550,5 +583,21 @@
   }
   .truck-svg text {
     user-select: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .night-stars {
+      animation: star-twinkle 4.2s ease-in-out infinite;
+    }
+    .truck-anim.idle {
+      animation: engine-hum 3.4s ease-in-out infinite;
+    }
+  }
+  @keyframes star-twinkle {
+    0%, 100% { opacity: 0.95; }
+    50% { opacity: 0.45; }
+  }
+  @keyframes engine-hum {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-0.8px); }
   }
 </style>

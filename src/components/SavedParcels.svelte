@@ -50,11 +50,17 @@
 {#if $storageFailed}<p class="hint" role="status">{t.storage}</p>{/if}
 
 <style>
-  .saved-parcels { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: clamp(12px, 3vw, 22px); }
+  .saved-parcels {
+    background: linear-gradient(180deg, var(--card-hi) 0%, var(--card) 100%);
+    border: 1.5px solid var(--line-strong);
+    border-radius: 18px;
+    padding: clamp(14px, 3vw, 22px);
+    box-shadow: var(--shadow-sm);
+  }
   h2 { margin: 0; font-size: 21px; }
-  ul { margin: 0; padding: 0; list-style: none; }
+  ul { margin: 8px 0 0; padding: 0; list-style: none; }
   li, .progress { display: flex; gap: 10px 16px; flex-wrap: wrap; align-items: center; }
-  li { border-block: 1px solid var(--line); padding-block: 12px; }
+  li { border-block: 1px dashed var(--line-strong); padding-block: 12px; }
   li + li { border-top: none; }
   button { order: 1; margin-left: auto; }
   .progress { font-size: 14px; }

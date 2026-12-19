@@ -83,10 +83,10 @@
   </strong>
 {/snippet}
 
-<section aria-label={ROAD.title}>
+<section class="card road-card" aria-label={ROAD.title}>
   <div class="bar">
     {@render heading()}
-    <button type="button" aria-haspopup="dialog" onclick={() => { dialog.showModal(); ambient = true; }}>
+    <button type="button" class="btn secondary small" aria-haspopup="dialog" onclick={() => { dialog.showModal(); ambient = true; }}>
       {ROAD.open}
     </button>
   </div>
@@ -96,7 +96,7 @@
 <dialog bind:this={dialog} aria-label={ROAD.title} onclose={() => ambient = false}>
   <div class="bar">
     {@render heading()}
-    <button type="button" onclick={() => dialog.close()}>{ROAD.close}</button>
+    <button type="button" class="btn secondary small" onclick={() => dialog.close()}>{ROAD.close}</button>
   </div>
   {#if ambient}
     <div class="board">
@@ -120,31 +120,24 @@
 </dialog>
 
 <style>
-  section {
-    margin-block: 1rem;
+  .road-card {
+    margin: 0;
     min-width: 0;
   }
   .bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: .5rem;
+    gap: 10px;
     flex-wrap: wrap;
-    margin-bottom: .65rem;
+    margin-bottom: 12px;
   }
-  button {
-    min-height: 44px;
-    color: var(--ink);
-    background: var(--paper);
-    border: 1px solid var(--line);
-    border-radius: 2rem;
-    font: inherit;
-    font-weight: 700;
-    font-size: .875rem;
-    padding: .6rem .9rem;
-    cursor: pointer;
+  .bar strong {
+    font-family: var(--font-head);
+    font-weight: 800;
+    font-size: 20px;
+    letter-spacing: -0.02em;
   }
-  button:hover, button:focus-visible { border-color: currentColor; }
   .scene {
     min-width: 0;
     --sky: #c5e3eb;
@@ -167,6 +160,7 @@
     display: block;
     width: 100%;
     border-radius: 14px;
+    border: 1px solid var(--line);
     background: linear-gradient(var(--sky), var(--edge) 56%);
   }
   text {
@@ -177,7 +171,7 @@
   .small { font-size: 13px; }
   p {
     color: var(--muted);
-    margin: .5rem 0 0;
+    margin: .65rem 0 0;
     font-size: .875rem;
   }
   dialog {
@@ -193,6 +187,9 @@
     padding: clamp(1rem, 4vw, 4rem);
     background: var(--paper);
     color: var(--ink);
+  }
+  dialog::backdrop {
+    background: rgba(var(--rgb-ink), 0.55);
   }
   dialog[open] {
     display: grid;

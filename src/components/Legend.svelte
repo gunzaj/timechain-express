@@ -46,6 +46,7 @@
           style="--swatch-fill:{TIER_SHADES[t].fill};--swatch-edge:{TIER_SHADES[t].edge}"
           aria-hidden="true"
         >
+          <span class="legend-swatch-tape"></span>
         </span>
         <div>
           <div class="legend-name">

@@ -5,7 +5,7 @@
   import { BLOCK_CAPACITY_VB, type Units } from '../lib/config';
   import { classifyTx } from '../lib/classify';
   import { loadFixtures } from '../lib/example';
-  import { formatFullness, formatInt, formatPercent, formatRate } from '../lib/format';
+  import { formatFullness, formatInt, formatPercent, formatRate, shortId } from '../lib/format';
   import { live } from '../lib/live';
   import { tierFor } from '../lib/market';
   import { isPhone } from '../lib/phone';
@@ -24,7 +24,7 @@
   import ParcelIcon from '../components/ParcelIcon.svelte';
   import SentenceLegend from '../components/SentenceLegend.svelte';
   import TruckCard from '../components/TruckCard.svelte';
-  import TruckSVG from '../components/TruckSVG.svelte';
+  import TruckSVG, { type InspectedParcel } from '../components/TruckSVG.svelte';
   import type { TruckParcel } from '../lib/truck';
 
   const liveState = live.state;
@@ -36,6 +36,7 @@
   let stage: { parcels: TruckParcel[]; nTx: number; blockVSize: number } | null = null;
   let trackingId = '';
   let invalidId = false;
+  let inspected: InspectedParcel | null = null;
   let feeSection: HTMLElement;
 
   function showFees() {
@@ -43,8 +44,15 @@
     feeSection.scrollIntoView({ block: 'start' });
   }
 
+  function clearTrack() {
+    trackingId = '';
+    invalidId = false;
+  }
+
   function track() {
-    const id = trackingId.trim().toLowerCase();
+    const raw = trackingId.trim().toLowerCase();
+    const urlMatch = raw.match(/(?:^|\/tx\/)([0-9a-f]{64})(?:[?#/]|$)/);
+    const id = urlMatch ? urlMatch[1] : raw;
     invalidId = !/^[0-9a-f]{64}$/.test(id);
     if (!invalidId && !$liveState.exampleMode) navigate(`/tx/${id}`);
   }
@@ -169,6 +177,34 @@
   $: moreTrucks = Math.max(0, projected.length - 4);
   $: latestBlocks = $liveState.recentBlocks.slice(0, 5);
 
+  $: tierMix = (() => {
+    const list = stage?.parcels ?? [];
+    let cheap = 0;
+    let normal = 0;
+    let rushed = 0;
+    for (const p of list) {
+      const t = tierFor(p.rate, M);
+      if (t === 'cheap') cheap += p.vsize;
+      else if (t === 'normal') normal += p.vsize;
+      else rushed += p.vsize;
+    }
+    const total = cheap + normal + rushed;
+    if (total <= 0) return null;
+    const cheapPct = Math.round((cheap / total) * 100);
+    const rushedPct = Math.round((rushed / total) * 100);
+    const normalPct = Math.max(0, 100 - cheapPct - rushedPct);
+    return {
+      cheapPct,
+      normalPct,
+      rushedPct,
+      aria: fillCopy(COPY.depot.tierMixAria, {
+        cheap: cheapPct,
+        normal: normalPct,
+        rushed: rushedPct,
+      }),
+    };
+  })();
+
   function sharePct(vsize: number): string {
     const p = vsize / BLOCK_CAPACITY_VB;
     return formatPercent(p, p < 0.001 ? 2 : 1);
@@ -199,6 +235,11 @@
         <input id="tracking-id" bind:value={trackingId} on:input={() => (invalidId = false)}
           placeholder={COPY.depot.trackPlaceholder} aria-invalid={invalidId} aria-describedby="track-note"
           autocomplete="off" autocapitalize="none" spellcheck="false" disabled={$liveState.exampleMode} />
+        {#if trackingId && !$liveState.exampleMode}
+          <button class="track-clear" type="button" on:click={clearTrack} aria-label={COPY.common.clear}>
+            <Icon name="close" size={16} />
+          </button>
+        {/if}
         <button class="btn" type="submit" disabled={$liveState.exampleMode}>{COPY.depot.trackAction}</button>
       </div>
       <small id="track-note" class:invalid={invalidId} aria-live="polite">
@@ -251,6 +292,20 @@
             </button>
         </div>
 
+        {#if tierMix}
+          <div class="tier-mix" role="img" aria-label={tierMix.aria}>
+            {#if tierMix.cheapPct > 0}
+              <span class="tier-mix-seg cheap" style={`width:${tierMix.cheapPct}%`}></span>
+            {/if}
+            {#if tierMix.normalPct > 0}
+              <span class="tier-mix-seg normal" style={`width:${tierMix.normalPct}%`}></span>
+            {/if}
+            {#if tierMix.rushedPct > 0}
+              <span class="tier-mix-seg rushed" style={`width:${tierMix.rushedPct}%`}></span>
+            {/if}
+          </div>
+        {/if}
+
         {#if view === 'truck'}
           {#if stage}
             <div class="stage-viewport" class:vertical={$isPhone} style="position:relative">
@@ -267,9 +322,35 @@
                   maxParcels={$isPhone ? 60 : 110}
                   vertical={$isPhone}
                   ariaLabel={truckAria}
+                  oninspect={(info) => (inspected = info)}
                 />
               </div>
             </div>
+            {#if !$isPhone}
+              <div class="inspect-bar" class:active={inspected !== null} aria-live="polite">
+                {#if inspected?.hatch}
+                  <span class="inspect-dot pile"></span>
+                  <span class="inspect-text">
+                    {fillCopy(COPY.depot.inspectPile, {
+                      count: formatInt(inspected.restCount ?? 0),
+                      pct: inspected.pctText,
+                    })}
+                  </span>
+                {:else if inspected?.txid && inspected.tier}
+                  <span class={`inspect-dot ${inspected.tier}`}></span>
+                  <span class="inspect-text">
+                    {fillCopy(COPY.depot.inspectParcel, {
+                      tier: COPY.depot.tierNames[inspected.tier],
+                      pct: inspected.pctText,
+                      rate: formatRate(inspected.rate ?? 0),
+                    })}
+                  </span>
+                  <code class="inspect-id">{shortId(inspected.txid, 6, 4)}</code>
+                {:else}
+                  <span class="inspect-prompt">{COPY.depot.inspectPrompt}</span>
+                {/if}
+              </div>
+            {/if}
             <div class="dispatch-footer">
               <p>{recentSample ? COPY.depot.sample : COPY.depot.guide}</p>
               <button class="btn small" type="button" disabled={animation !== 'idle'} on:click={startAnimation}>

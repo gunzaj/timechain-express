@@ -213,7 +213,12 @@
   }
 
   $: if (tx && priceCtx && !loading) {
-    const key = `${units}|${priceCtx.price ?? 'x'}|${$settings.nerd ? 1 : 0}`;
+    const ctxCount = Array.isArray(blockCtx)
+      ? blockCtx.length
+      : blockCtx instanceof Map
+        ? blockCtx.size
+        : Object.keys(blockCtx).length;
+    const key = `${units}|${priceCtx.price ?? 'x'}|${$settings.nerd ? 1 : 0}|${ctxCount}|${tx.status?.block_hash ?? ''}`;
     if (key !== reclassKey) {
       reclassKey = key;
       classification = classifyTx(tx, {
@@ -222,6 +227,24 @@
         block: blockCtx,
         now: Date.now(),
       });
+    }
+  }
+
+  let idCopied = false;
+  let copyTimer: ReturnType<typeof setTimeout> | null = null;
+
+  async function copyTxid() {
+    if (!tx) return;
+    try {
+      await navigator.clipboard.writeText(tx.txid);
+      idCopied = true;
+      if (copyTimer) clearTimeout(copyTimer);
+      copyTimer = setTimeout(() => {
+        idCopied = false;
+        copyTimer = null;
+      }, 2000);
+    } catch {
+      // Clipboard unavailable in restricted context
     }
   }
 
@@ -246,6 +269,7 @@
     loadSeq += 1;
     focusedParcel.set(null);
     if (imageUrl) URL.revokeObjectURL(imageUrl);
+    if (copyTimer) clearTimeout(copyTimer);
   });
 
   // -------------------------------------------------------------------------
@@ -489,10 +513,15 @@
   {:else}
     <div class="parcel-top">
       <h1 style="margin:0">{fillCopy(COPY.parcel.title, { id: shortId(tx.txid) })}</h1>
-      {#if !$exampleMode}
-        <button class="btn secondary small" type="button" disabled={pinFull}
-          aria-pressed={pinned} on:click={() => setPinned(txid, !pinned)}>{pinned ? t.unpin : t.pin}</button>
-      {/if}
+      <div class="parcel-actions">
+        <button class="btn secondary small" type="button" on:click={copyTxid}>
+          <Icon name={idCopied ? 'check' : 'copy'} size={15} /> {idCopied ? COPY.common.copied : COPY.common.copyId}
+        </button>
+        {#if !$exampleMode}
+          <button class="btn secondary small" type="button" disabled={pinFull}
+            aria-pressed={pinned} on:click={() => setPinned(txid, !pinned)}>{pinned ? t.unpin : t.pin}</button>
+        {/if}
+      </div>
     </div>
     {#if !$exampleMode}
       <p class="hint pin-note">{t.privacy}</p>
@@ -598,7 +627,7 @@
           <span class="journey-dot">{loadedStepDone ? '✓' : '2'}</span>
           <span class="journey-name">{COPY.parcel.journeyLoaded}</span>
         </div>
-        <div class="journey-step" class:done={deliveredStepDone} class:current={deliveredStepDone}>
+        <div class="journey-step" class:done={deliveredStepDone}>
           <span class="journey-dot">{deliveredStepDone ? '✓' : '3'}</span>
           <span class="journey-name">{COPY.parcel.journeyDelivered}</span>
         </div>

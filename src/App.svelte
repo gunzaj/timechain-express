@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import { COPY, fillCopy } from './lib/copy';
-  import { formatFiat } from './lib/format';
+  import { formatFiat, formatInt, shortId } from './lib/format';
   import { live } from './lib/live';
   import { isPhone } from './lib/phone';
   import { route } from './lib/router';
@@ -96,11 +96,51 @@
     { name: 'types', label: COPY.nav.types, icon: 'types', key: 'types' },
   ];
 
+  $: pageTitle = (() => {
+    switch ($route.name) {
+      case 'depot':
+        return COPY.header.brandName;
+      case 'convoy':
+        return fillCopy(COPY.common.pageTitle, { page: COPY.convoy.title });
+      case 'truck':
+        return fillCopy(COPY.common.pageTitle, {
+          page: $route.height != null
+            ? fillCopy(COPY.truck.title, { height: formatInt($route.height) })
+            : COPY.truck.invalidHeight,
+        });
+      case 'tx':
+        return fillCopy(COPY.common.pageTitle, {
+          page: fillCopy(COPY.parcel.title, { id: shortId($route.txid) }),
+        });
+      case 'find':
+        return fillCopy(COPY.common.pageTitle, { page: COPY.find.title });
+      case 'types':
+        return fillCopy(COPY.common.pageTitle, { page: COPY.typesPage.title });
+      case 'story':
+        return fillCopy(COPY.common.pageTitle, { page: COPY.story.title });
+      case 'about':
+        return fillCopy(COPY.common.pageTitle, { page: COPY.about.title });
+      default:
+        return fillCopy(COPY.common.pageTitle, { page: COPY.notFound.title });
+    }
+  })();
+
+  function onGlobalKey(e: KeyboardEvent) {
+    if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || settingsOpen) return;
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    const input = document.getElementById('tracking-id') as HTMLInputElement | null;
+    if (input && !input.disabled) {
+      e.preventDefault();
+      input.focus();
+      input.select();
+    }
+  }
+
   onMount(() => {
     uninstallGesture = installGestureUnlock();
     unwatchGate = watchGate();
     live.init();
-    if (lastRouteName && $route.name !== lastRouteName) live.setRoute($route.name);
     // Keep a shared watcher alive for pinned parcels across route changes.
     return tracking.subscribe(() => {});
   });
@@ -112,8 +152,10 @@
 
 </script>
 
+<svelte:window on:keydown={onGlobalKey} />
+
 <svelte:head>
-  <title>{COPY.header.brandName}</title>
+  <title>{pageTitle}</title>
 </svelte:head>
 
 <header class="site-header">
