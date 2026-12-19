@@ -64,17 +64,17 @@
     width: 10px;
     height: 2px;
     border-radius: 2px;
-    background: repeating-linear-gradient(90deg, #b9a98b 0 3px, transparent 3px 5px);
+    background: repeating-linear-gradient(90deg, var(--line-strong) 0 3px, transparent 3px 5px);
   }
   .stamp {
     width: 30px;
     height: 30px;
     border-radius: 50%;
-    border: 2px dashed #9aa3ad;
+    border: 2px dashed var(--line-strong);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: #fffdf8;
+    background: var(--card);
     color: transparent;
     flex-shrink: 0;
     transition:
@@ -126,9 +126,9 @@
     border-radius: 50%;
     border: 3px solid #c9372c;
     color: #c9372c;
-    background: rgba(255, 253, 248, 0.55);
+    background: rgba(var(--rgb-card), 0.55);
     transform: rotate(-9deg);
-    box-shadow: inset 0 0 0 3px #fffdf8, inset 0 0 0 5px rgba(201, 55, 44, 0.85);
+    box-shadow: inset 0 0 0 3px var(--card), inset 0 0 0 5px rgba(201, 55, 44, 0.85);
     animation: stamp-press 0.36s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
     flex-shrink: 0;
   }

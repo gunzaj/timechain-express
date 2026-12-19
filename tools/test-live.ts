@@ -131,6 +131,15 @@ async function main(): Promise<void> {
       await page.waitForTimeout(700);
       check('WebSocket connects and the live dot is green with "Live"', (await page.locator('.live-text').innerText()) === 'Live');
 
+      const tracker = page.locator('#tracking-id');
+      await tracker.fill('not a transaction');
+      await tracker.press('Enter');
+      check('invalid tracking IDs stay at the Depot with an inline error',
+        (await tracker.getAttribute('aria-invalid')) === 'true' && page.url().endsWith('#/'));
+      await page.locator('.depot-stage .segmented button').last().click();
+      check('list view has no invisible departure action', await page.locator('.dispatch-footer button').count() === 0);
+      await page.locator('.depot-stage .segmented button').first().click();
+
       const sent: string[] = await page.evaluate(() => (window as any).__wsList.flatMap((w: any) => w.sent));
       const want = sent.map((s) => JSON.parse(s)).find((m: any) => m.action === 'want');
       check(
@@ -189,6 +198,9 @@ async function main(): Promise<void> {
       // Turning chime On in Settings (after the click gesture) enables three notes.
       await page.locator('button[aria-label="Settings"]').click();
       await page.waitForSelector('.settings-panel', { timeout: 3000 });
+      await page.locator('[data-theme-choice="midnight"]').click();
+      check('Midnight changes the page palette and depot scene',
+        await page.locator('html[data-theme="midnight"] .truck-svg.night').count() === 1);
       await page.locator('.settings-panel button', { hasText: /^On$/ }).click();
       await page.locator('.settings-close').click();
       await page.waitForSelector('.settings-panel', { state: 'detached', timeout: 2000 });
@@ -219,6 +231,12 @@ async function main(): Promise<void> {
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       await page.waitForFunction(() => !document.querySelector('.truck-anim.leaving, .truck-anim.entering'), undefined, { timeout: 4000 });
 
+      const txid = Object.keys(f.txs)[0];
+      await tracker.fill(` ${txid.toUpperCase()} `);
+      await tracker.press('Enter');
+      await page.waitForURL(`**/#/tx/${txid}`);
+      await page.waitForSelector('.tile-grid .tile');
+      check('tracking opens the matching transaction after trimming and normalizing', page.url().endsWith(txid));
       check('no page or console errors during the live flow', errors.length === 0, errors.slice(0, 4).join(' || '));
       check('all mocked endpoints were handled', unhandled.length === 0, unhandled.slice(0, 4).join(', '));
       await context.close();

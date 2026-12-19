@@ -2,7 +2,7 @@ import { COPY, fillCopy } from './copy';
 import { FEE_CARD_VB, type Tier } from './config';
 import type { Block, BlockSummaryRow, Tx } from './types';
 import type { BlockCtx, BlockRow } from './classify';
-import { formatAmount, formatEuro, formatInt, formatRate, satsToEuro } from './format';
+import { formatAmount, formatFiat, formatInt, formatRate, satsToFiat } from './format';
 import { oldMarketTierRate, tierLines } from './market';
 import { TYPES_BY_ID } from './typesTable';
 
@@ -18,12 +18,12 @@ export function tierName(tier: Tier): string {
 /** "Rushed shipping, about €19.60 fee" (or the under-a-cent / no-price versions). */
 export function tierFeeLine(sats: number, price: number | null | undefined, units: 'btc' | 'sats', tier: Tier): string {
   const name = tierName(tier);
-  const eur = satsToEuro(sats, price);
-  if (eur == null) {
+  const value = satsToFiat(sats, price);
+  if (value == null) {
     return fillCopy(COPY.depot.biggestRowFeeNoPrice, { tier: name, amount: formatAmount(sats, units) });
   }
-  if (eur < 0.01) return fillCopy(COPY.depot.biggestRowFeeUnder, { tier: name });
-  return fillCopy(COPY.depot.biggestRowFee, { tier: name, euro: formatEuro(eur) });
+  if (value < 0.01) return fillCopy(COPY.depot.biggestRowFeeUnder, { tier: name, minimum: formatFiat(0.01) });
+  return fillCopy(COPY.depot.biggestRowFee, { tier: name, euro: formatFiat(value) });
 }
 
 /** The usual-price rung M for a truck: its own market when older than 24 h, today's otherwise. */
@@ -59,7 +59,7 @@ export function blockCtxFromMap(map: Map<string, BlockRow>): BlockCtx {
 
 /** "usual price" euro for a 140 vB payment at rate `rate` (used on the depot fee card). */
 export function feeCardEuro(rate: number, price: number | null | undefined): number | null {
-  return satsToEuro(rate * FEE_CARD_VB, price);
+  return satsToFiat(rate * FEE_CARD_VB, price);
 }
 
 export function feeCardLike(eur: number, anchors: readonly { max: number; phrase: string }[]): string {

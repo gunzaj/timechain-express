@@ -41,6 +41,7 @@ if [ "${SKIP_BROWSER:-0}" != "1" ]; then
   npm run test:429
   npm run test:phone
   npm run test:live
+  npm run test:experience
 else
   echo "Skipping browser tests (SKIP_BROWSER=1)."
 fi

@@ -1,9 +1,7 @@
 import { COPY, fillCopy } from './copy';
+import { TIME } from './timeCopy';
+import { gapLabel, momentStamp, priceLabel, subsidyLabel } from './timeMachine';
 import {
-  capitalize,
-  formatDateTimeLocal,
-  formatEuro,
-  formatGapWords,
   formatInt,
   formatUtcStamp,
 } from './format';
@@ -438,7 +436,7 @@ export function drawCard(canvas: HTMLCanvasElement, input: CardInput): void {
   canvas.width = CARD_W;
   canvas.height = CARD_H;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  if (!ctx) throw new Error(TIME.drawError);
 
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'center';
@@ -494,12 +492,12 @@ export function drawCard(canvas: HTMLCanvasElement, input: CardInput): void {
 
   // receipt header
   ctx.fillStyle = COLORS.ink;
-  ctx.font = `700 23px ${FONT_HEAD}`;
-  ctx.fillText(COPY.find.cardReceiptTop, 450, 94);
+  ctx.font = `800 34px ${FONT_HEAD}`;
+  ctx.fillText(TIME.header, 450, 94);
 
   ctx.fillStyle = COLORS.soft;
-  ctx.font = `500 18px ${FONT_BODY}`;
-  ctx.fillText(COPY.find.cardTagline, 450, 126);
+  ctx.font = `700 21px ${FONT_MONO}`;
+  ctx.fillText(TIME.tagline, 450, 130);
 
   // dashed divider with ticket notches at both edges
   ctx.strokeStyle = '#CDBB9C';
@@ -524,13 +522,18 @@ export function drawCard(canvas: HTMLCanvasElement, input: CardInput): void {
   fitText(ctx, name, 450, 240, 760, 62, 34, 700, FONT_HEAD);
 
   // truck illustration
-  drawTruck(ctx, 400);
+  ctx.save();
+  ctx.translate(36, 58);
+  ctx.scale(0.77, 0.77);
+  drawTruck(ctx, 380);
+  ctx.restore();
+  drawDeliveredStamp(ctx, 717, 364);
 
   // soft kraft plate behind the block number
-  const plateGrad = ctx.createLinearGradient(0, 630, 0, 774);
+  const plateGrad = ctx.createLinearGradient(0, 518, 0, 658);
   plateGrad.addColorStop(0, 'rgba(247, 236, 215, 0.85)');
   plateGrad.addColorStop(1, 'rgba(241, 226, 198, 0.75)');
-  roundedRect(ctx, 126, 630, 648, 140, 26);
+  roundedRect(ctx, 126, 518, 648, 140, 26);
   ctx.fillStyle = plateGrad;
   ctx.fill();
   ctx.strokeStyle = 'rgba(185, 141, 82, 0.42)';
@@ -540,44 +543,47 @@ export function drawCard(canvas: HTMLCanvasElement, input: CardInput): void {
   // block number, big
   ctx.fillStyle = COLORS.ink;
   const blockText = `#${formatInt(input.height)}`;
-  fitText(ctx, blockText, 450, 736, 560, 112, 56, 800, FONT_HEAD);
+  fitText(ctx, blockText, 450, 624, 560, 112, 56, 800, FONT_HEAD);
 
   // "is the block mined closest to"
   ctx.fillStyle = COLORS.ink;
   ctx.font = `500 28px ${FONT_BODY}`;
-  ctx.fillText(COPY.find.cardClosest, 450, 814);
+  ctx.fillText(COPY.find.cardClosest, 450, 702);
 
   // local date and time with zone
-  const localStamp = `${formatDateTimeLocal(input.blockTs, input.tz)} (${input.tz})`;
+  const localStamp = `${momentStamp(input.blockTs - input.gapSeconds, input.tz)} (${input.tz})`;
   ctx.fillStyle = COLORS.ink;
-  fitText(ctx, localStamp, 450, 866, 760, 30, 19, 700, FONT_BODY);
+  fitText(ctx, localStamp, 450, 748, 760, 32, 18, 700, FONT_BODY);
 
   // stamped line
   ctx.fillStyle = COLORS.soft;
   ctx.font = `500 20px ${FONT_BODY}`;
   const stampedText = fillCopy(COPY.find.cardStamped, { stamp: formatUtcStamp(input.blockTs) });
-  fitText(ctx, stampedText, 450, 908, 740, 20, 14, 500, FONT_BODY);
+  fitText(ctx, stampedText, 450, 794, 740, 26, 18, 500, FONT_BODY);
 
   // gap in words
   ctx.fillStyle = COLORS.ink;
   ctx.font = `700 24px ${FONT_BODY}`;
-  fitText(ctx, capitalize(formatGapWords(input.gapSeconds)), 450, 954, 740, 24, 16, 700, FONT_BODY);
+  fitText(ctx, gapLabel(input.gapSeconds), 450, 837, 740, 28, 18, 700, FONT_BODY);
 
-  // optional euro price
-  if (input.priceEur != null && input.priceEur > 0) {
-    ctx.fillStyle = COLORS.soft;
-    ctx.font = `500 20px ${FONT_BODY}`;
-    const priceText = fillCopy(COPY.find.priceLine, { euro: formatEuro(input.priceEur) });
-    ctx.fillText(priceText, 450, 996);
+  roundedRect(ctx, 76, 877, 748, 130, 16);
+  ctx.fillStyle = COLORS.ink;
+  ctx.fill();
+  ctx.fillStyle = COLORS.soft;
+  ctx.fillRect(449, 899, 2, 86);
+  for (const [x, label, value] of [
+    [263, TIME.subsidy, subsidyLabel(input.height)],
+    [637, TIME.price, priceLabel(input.priceEur)],
+  ] as const) {
+    ctx.fillStyle = COLORS.kraftLight;
+    fitText(ctx, label.toUpperCase(), x, 925, 340, 23, 16, 700, FONT_MONO);
+    ctx.fillStyle = COLORS.card;
+    fitText(ctx, value, x, 975, 340, 38, 22, 800, FONT_HEAD);
   }
 
-  // delivered stamp sits in the bottom right corner
-  drawDeliveredStamp(ctx, 730, 1008);
-
-  // caveat sits to the left of the stamp so the two never collide
   ctx.fillStyle = COLORS.soft;
-  ctx.font = `500 19px ${FONT_BODY}`;
-  drawWrapped(ctx, COPY.find.cardCaveat, 352, 1064, 500, 26, 'center');
+  ctx.font = `500 23px ${FONT_BODY}`;
+  drawWrapped(ctx, COPY.find.cardCaveat, 450, 1052, 700, 28, 'center');
 
   // tiny receipt footer
   ctx.strokeStyle = '#CDBB9C';
@@ -589,7 +595,5 @@ export function drawCard(canvas: HTMLCanvasElement, input: CardInput): void {
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.fillStyle = COLORS.soft;
-  ctx.font = `500 14px ${FONT_MONO}`;
-  const shortHash = input.hash ? `${input.hash.slice(0, 10)}…${input.hash.slice(-6)}` : '';
-  ctx.fillText(shortHash, 450, 1144);
+  fitText(ctx, input.hash, 450, 1144, 760, 19, 15, 500, FONT_MONO);
 }

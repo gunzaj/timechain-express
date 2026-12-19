@@ -28,14 +28,17 @@ export function parseHash(hash: string): Route {
   switch (segs[0]) {
     case 'convoy':
       return { name: 'convoy' };
-    case 'truck': {
-      const rawH = decodeURIComponent(segs[1] ?? '');
-      const h = /^\d+$/.test(rawH) ? Number(rawH) : null;
-      return { name: 'truck', height: h, raw: rawH };
-    }
+    case 'truck':
     case 'tx': {
-      const txid = decodeURIComponent(segs[1] ?? '').toLowerCase();
-      return { name: 'tx', txid };
+      let id: string;
+      try {
+        id = decodeURIComponent(segs[1] ?? '');
+      } catch {
+        return { name: 'notfound', raw };
+      }
+      if (segs[0] === 'tx') return { name: 'tx', txid: id.toLowerCase() };
+      const height = /^\d+$/.test(id) ? Number(id) : null;
+      return { name: 'truck', height, raw: id };
     }
     case 'find': {
       const q: FindQuery = {};

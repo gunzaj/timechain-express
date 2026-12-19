@@ -318,7 +318,7 @@ async function main(): Promise<void> {
           );
           check(
             `${width} Depot: settings rows stack label above control, buttons >= 40 px`,
-            sheet.rows.length === 4 && sheet.rows.every((r) => r.labelBottom <= r.segTop + 1 && r.segRight <= width + 1) && sheet.small === 0,
+            sheet.rows.length === 7 && sheet.rows.every((r) => r.labelBottom <= r.segTop + 1 && r.segRight <= width + 1) && sheet.small === 0,
             JSON.stringify(sheet.rows),
           );
           await page.locator('.settings-close').click();

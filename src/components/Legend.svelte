@@ -1,7 +1,7 @@
 <script lang="ts">
   import { COPY, fillCopy } from '../lib/copy';
   import { TIER_SHADES, type Tier } from '../lib/config';
-  import { formatEuro, formatRate, satsToEuro } from '../lib/format';
+  import { formatFiat, formatRate, satsToFiat } from '../lib/format';
   import { tierLines } from '../lib/market';
   import { tierRangeLines } from '../lib/view';
 
@@ -15,11 +15,11 @@
   const tiers: Tier[] = ['cheap', 'normal', 'rushed'];
 
   $: lines = tierRangeLines(marketM);
-  $: euro = satsToEuro(marketM * 140, price);
+  $: value = satsToFiat(marketM * 140, price);
   $: intro = old
     ? fillCopy(COPY.depot.legendOld, { rate: formatRate(marketM) })
-    : euro != null && showTodayEuro
-      ? fillCopy(COPY.depot.legendToday, { rate: formatRate(marketM), euro: formatEuro(euro) })
+    : value != null && showTodayEuro
+      ? fillCopy(COPY.depot.legendToday, { rate: formatRate(marketM), euro: formatFiat(value) })
       : fillCopy(COPY.depot.legendTodayNoPrice, { rate: formatRate(marketM) });
 
   function desc(t: Tier): string {

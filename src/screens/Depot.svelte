@@ -1,17 +1,23 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { COPY, fillCopy } from '../lib/copy';
-  import { BLOCK_CAPACITY_VB, FEE_ANCHORS, type Units } from '../lib/config';
+  import { feeCopy } from '../lib/feeCopy';
+  import { BLOCK_CAPACITY_VB, type Units } from '../lib/config';
   import { classifyTx } from '../lib/classify';
   import { loadFixtures } from '../lib/example';
-  import { formatEuro, formatFullness, formatInt, formatPercent, formatRate } from '../lib/format';
+  import { formatFullness, formatInt, formatPercent, formatRate } from '../lib/format';
   import { live } from '../lib/live';
   import { tierFor } from '../lib/market';
   import { isPhone } from '../lib/phone';
+  import { navigate } from '../lib/router';
   import { currentMarket, settings } from '../lib/store';
   import type { MempoolBlock, TxSummary } from '../lib/types';
-  import { feeCardEuro, feeCardLike, tierFeeLine } from '../lib/view';
+  import { tierFeeLine } from '../lib/view';
 
+  import DepotRoad from '../components/DepotRoad.svelte';
+  import FeePlanner from '../components/FeePlanner.svelte';
+  import Learn from '../components/Learn.svelte';
+  import SavedParcels from '../components/SavedParcels.svelte';
   import HalvingCard from '../components/HalvingCard.svelte';
   import Icon from '../components/Icon.svelte';
   import Legend from '../components/Legend.svelte';
@@ -27,7 +33,21 @@
 
   let view: 'truck' | 'list' = 'truck';
   let animation: Anim = 'idle';
-  let stage: { parcels: TruckParcel[]; nTx: number; blockVSize: number; sig: string } | null = null;
+  let stage: { parcels: TruckParcel[]; nTx: number; blockVSize: number } | null = null;
+  let trackingId = '';
+  let invalidId = false;
+  let feeSection: HTMLElement;
+
+  function showFees() {
+    feeSection.focus({ preventScroll: true });
+    feeSection.scrollIntoView({ block: 'start' });
+  }
+
+  function track() {
+    const id = trackingId.trim().toLowerCase();
+    invalidId = !/^[0-9a-f]{64}$/.test(id);
+    if (!invalidId && !$liveState.exampleMode) navigate(`/tx/${id}`);
+  }
   let leaveTimer: ReturnType<typeof setTimeout> | null = null;
   let enterTimer: ReturnType<typeof setTimeout> | null = null;
   let lastSeq = -1;
@@ -62,10 +82,16 @@
       : $liveState.projectedTxs.length > 0
         ? $liveState.projectedTxs
         : $liveState.recentTxs;
-  $: forecastParcels = toParcels(forecastTxList, kinds);
-  $: forecastSig = forecastBlock
-    ? `${forecastBlock.nTx}|${Math.round(forecastBlock.blockVSize)}|${forecastParcels[0]?.txid ?? ''}|${forecastParcels.length}`
-    : '';
+  $: recentSample = !forecastBlock?.transactions?.length && !$liveState.projectedTxs.length && forecastTxList.length > 0;
+  // Live updates replace transaction arrays. Ignore unrelated price, tip and connection updates.
+  let previousFeed: TxSummary[] | undefined;
+  let previousKinds: Map<string, string> | undefined;
+  let forecastParcels: TruckParcel[] = [];
+  $: if (previousFeed !== forecastTxList || previousKinds !== kinds) {
+    previousFeed = forecastTxList;
+    previousKinds = kinds;
+    forecastParcels = toParcels(forecastTxList, kinds);
+  }
 
   function toParcels(list: TxSummary[], kindMap: Map<string, string>): TruckParcel[] {
     const seen = new Set<string>();
@@ -86,7 +112,6 @@
       parcels: forecastParcels,
       nTx: forecastBlock.nTx,
       blockVSize: forecastBlock.blockVSize,
-      sig: forecastSig,
     };
   }
 
@@ -98,7 +123,8 @@
     }
   }
 
-  $: if (animation === 'idle' && forecastBlock && (!stage || stage.sig !== forecastSig)) {
+  $: if (animation === 'idle' && forecastBlock &&
+    (stage?.parcels !== forecastParcels || stage.nTx !== forecastBlock.nTx || stage.blockVSize !== forecastBlock.blockVSize)) {
     stage = snapshot();
   }
   $: if (animation === 'idle' && !forecastBlock && stage) {
@@ -113,7 +139,7 @@
   }
 
   function startAnimation() {
-    if (!forecastBlock) return;
+    if (!forecastBlock || view !== 'truck' || animation !== 'idle') return;
     clearTimers();
     animation = 'leaving';
     leaveTimer = setTimeout(() => {
@@ -129,11 +155,11 @@
 
   onDestroy(clearTimers);
 
-  $: waitingCount = $liveState.mempool?.count ?? forecastBlock?.nTx ?? null;
-  $: fullnessRatio = forecastBlock ? forecastBlock.blockVSize / BLOCK_CAPACITY_VB : 0;
+  $: waitingCount = $liveState.mempool?.count ?? null;
+  $: fullnessRatio = stage ? stage.blockVSize / BLOCK_CAPACITY_VB : 0;
   $: fullnessText = formatFullness(fullnessRatio);
   $: truckAria = fillCopy($isPhone ? COPY.depot.verticalTruckAria : COPY.depot.truckAria, {
-    count: formatInt(forecastBlock?.nTx ?? 0),
+    count: formatInt(stage?.nTx ?? 0),
     fullness: fullnessText,
   });
 
@@ -142,12 +168,6 @@
   $: queueBlocks = projected.slice(1, 4);
   $: moreTrucks = Math.max(0, projected.length - 4);
   $: latestBlocks = $liveState.recentBlocks.slice(0, 5);
-
-  // Price card
-  $: fastest = $liveState.feesRecommended?.fastestFee ?? null;
-  $: feeSats = fastest != null ? fastest * 140 : null;
-  $: feeEur = feeSats != null ? feeCardEuro(fastest ?? 0, price) : null;
-  $: feeLike = feeEur != null ? feeCardLike(feeEur, FEE_ANCHORS) : '';
 
   function sharePct(vsize: number): string {
     const p = vsize / BLOCK_CAPACITY_VB;
@@ -169,17 +189,25 @@
 
 <div class="depot">
   <section class="depot-hero">
-    <h1>{COPY.depot.headline}</h1>
-    <p>{COPY.depot.paragraph}</p>
-    {#if waitingCount != null}
-      <span class="waiting-line">
-        <Icon name="truck" size={17} />
-        {#key waitingCount}
-          <span class="num-tick">{fillCopy(COPY.depot.waitingCount, { count: formatInt(waitingCount) })}</span>
-        {/key}
-      </span>
-    {/if}
+    <div>
+      <h1>{COPY.depot.headline} <span>{COPY.depot.headlineSecond}</span></h1>
+      <p>{COPY.depot.paragraph}</p>
+    </div>
+    <form class="tracking" on:submit|preventDefault={track}>
+      <label for="tracking-id"><Icon name="search" size={18} />{COPY.depot.track}</label>
+      <div class="tracking-field">
+        <input id="tracking-id" bind:value={trackingId} on:input={() => (invalidId = false)}
+          placeholder={COPY.depot.trackPlaceholder} aria-invalid={invalidId} aria-describedby="track-note"
+          autocomplete="off" autocapitalize="none" spellcheck="false" disabled={$liveState.exampleMode} />
+        <button class="btn" type="submit" disabled={$liveState.exampleMode}>{COPY.depot.trackAction}</button>
+      </div>
+      <small id="track-note" class:invalid={invalidId} aria-live="polite">
+        {$liveState.exampleMode ? COPY.depot.trackExample : invalidId ? COPY.depot.trackError : COPY.depot.trackPrivacy}
+      </small>
+    </form>
   </section>
+
+  <SavedParcels />
 
   <div class="depot-grid">
     <div class="depot-left">
@@ -189,12 +217,20 @@
             <h2 id="next-truck-title">{COPY.depot.nextTruckTitle}</h2>
             <p class="forecast-note">{COPY.depot.nextTruckNote}</p>
           </div>
-          <div class="btn-row">
+          {#if waitingCount != null}
+            <span class="waiting-line">
+              <Icon name="truck" size={17} />
+              {#key waitingCount}
+                <span class="num-tick">{fillCopy(COPY.depot.waitingCount, { count: formatInt(waitingCount) })}</span>
+              {/key}
+            </span>
+          {/if}
+        </div>
+        <div class="stage-title-row">
             <div class="segmented" role="group" aria-label={COPY.depot.nextTruckTitle}>
               <button
                 type="button"
                 aria-pressed={view === 'truck'}
-                aria-label={COPY.depot.truckViewAria}
                 on:click={() => (view = 'truck')}
               >
                 <Icon name="truck" size={15} /> {COPY.depot.truckView}
@@ -202,16 +238,17 @@
               <button
                 type="button"
                 aria-pressed={view === 'list'}
-                aria-label={COPY.depot.listViewAria}
                 on:click={() => (view = 'list')}
               >
                 <Icon name="list" size={15} /> {COPY.depot.listView}
               </button>
             </div>
-            <button class="btn secondary small" type="button" on:click={startAnimation}>
-              <Icon name="arrowRight" size={16} /> {COPY.depot.watchButton}
+            {#if stage}
+              <strong class="load-label">{fillCopy(COPY.depot.load, { count: formatInt(stage.nTx), fullness: fullnessText })}</strong>
+            {/if}
+            <button type="button" class="fee-jump" on:click={showFees}>
+              {feeCopy.title} <Icon name="chevronDown" size={14} />
             </button>
-          </div>
         </div>
 
         {#if view === 'truck'}
@@ -220,23 +257,24 @@
               {#if animation === 'leaving'}
                 <div class="exhaust" aria-hidden="true"><span></span><span></span><span></span></div>
               {/if}
-              <div
-                class="stage-truck-inner truck-anim"
-                class:leaving={animation === 'leaving'}
-                class:entering={animation === 'entering'}
-              >
-                <div class="truck-scene" class:vertical={$isPhone}>
-                  <TruckSVG
-                    parcels={stage.parcels}
-                    nTx={stage.nTx}
-                    blockVSize={stage.blockVSize}
-                    marketM={M}
-                    maxParcels={$isPhone ? 60 : 110}
-                    vertical={$isPhone}
-                    ariaLabel={truckAria}
-                  />
-                </div>
+              <div class="truck-scene" class:vertical={$isPhone}>
+                <TruckSVG
+                  motion={animation}
+                  parcels={stage.parcels}
+                  nTx={stage.nTx}
+                  blockVSize={stage.blockVSize}
+                  marketM={M}
+                  maxParcels={$isPhone ? 60 : 110}
+                  vertical={$isPhone}
+                  ariaLabel={truckAria}
+                />
               </div>
+            </div>
+            <div class="dispatch-footer">
+              <p>{recentSample ? COPY.depot.sample : COPY.depot.guide}</p>
+              <button class="btn small" type="button" disabled={animation !== 'idle'} on:click={startAnimation}>
+                <Icon name="arrowRight" size={16} /> {COPY.depot.watchButton}
+              </button>
             </div>
           {:else if $liveState.loaded}
             <p class="hint">{COPY.depot.emptyQueue}</p>
@@ -245,8 +283,10 @@
           {/if}
         {:else}
           <div>
-            <h3>{COPY.depot.listTitle}</h3>
-            {#if sortedKnown.length === 0 && $liveState.loaded}
+            <h3>{recentSample ? COPY.depot.sample : COPY.depot.listTitle}</h3>
+            {#if !$liveState.loaded && !sortedKnown.length}
+              <div class="loading-inline"><span class="spinner"></span> {COPY.common.loading}</div>
+            {:else if sortedKnown.length === 0}
               <p class="hint">{COPY.depot.emptyQueue}</p>
             {:else}
               <div class="parcel-list">
@@ -264,7 +304,12 @@
             {/if}
           </div>
         {/if}
+        <Learn fullness={stage ? fullnessText : null} target={$liveState.feesRecommended?.halfHourFee ?? null} />
       </section>
+
+      <div class="depot-road">
+        <DepotRoad />
+      </div>
 
       <section class="biggest-section card" aria-labelledby="biggest-title">
         <h2 id="biggest-title" style="font-size:21px">{COPY.depot.biggestParcelsTitle}</h2>
@@ -342,17 +387,8 @@
         <Legend marketM={M} old={false} nerd={nerd} price={price} />
       </section>
 
-      <section class="price-section card" aria-labelledby="price-title">
-        <h2 id="price-title" style="font-size:21px">{COPY.depot.priceCardTitle}</h2>
-        {#if feeEur != null && feeSats != null && fastest != null}
-          {#key formatEuro(feeEur)}
-            <div class="price-card-big"><span class="num-tick">{formatEuro(feeEur)}</span></div>
-          {/key}
-          <p>{fillCopy(COPY.depot.priceCardBody, { euro: formatEuro(feeEur), like: feeLike })}</p>
-          <p class="hint">{fillCopy(COPY.depot.priceCardDetail, { rate: formatRate(fastest) })}</p>
-        {:else}
-          <p class="hint">{COPY.depot.priceCardUnavailable}</p>
-        {/if}
+      <section class="price-section card" bind:this={feeSection} tabindex="-1" aria-labelledby="price-title">
+        <FeePlanner />
       </section>
 
       <section class="halving-section">

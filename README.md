@@ -22,6 +22,31 @@ third-party fonts or scripts.
 
 On phones (≤ 640 px) the app uses a bottom tab bar and one-column layouts.
 
+### Tracking, fees and learning
+
+Paste a transaction ID on the Depot to follow its first confirmation. Pin up to ten
+parcels to keep watching across pages. The list lives on this device; checking status
+sends the IDs to mempool.space. Confirmation sounds and browser notifications are
+opt-in for the current tab, not a push service. Browsers may suspend background tabs.
+
+Bitcoin prices default to USD. Switch to EUR or GBP in **Settings → Bitcoin price currency**.
+The choice is saved locally and applies to fees, historical quotes and tickets.
+Use the fee calculator to compare three time targets at a given virtual size. The
+targets are estimates, not deadlines. Open **Learn as you explore** on the Depot or a
+parcel for explanations using the current data. **Ambient view** expands the live
+block forecast. In **Find**, historical quotes are optional: missing prices are
+never replaced with today's price on a ticket.
+
+### Install and use offline
+
+Open a production build over HTTPS (or localhost), then choose Install in a supported
+browser or Share → Add to Home Screen on iOS. After one successful online load, the
+service worker can serve the versioned app shell, including lazy routes, offline.
+Only static assets go into Cache Storage. Up to twelve recently viewed block snapshots
+and limited parcel previews are indexed locally in IndexedDB; large previews may be
+omitted. Offline snapshots are timestamped. Live fees and tracking require a connection.
+Clearing site data removes the cache, preferences, pins and saved moments.
+
 ## Run it
 
 Requires Node 22 or newer.
@@ -52,13 +77,18 @@ npm run verify        # everything below, in order
 4. `audit` — the independent classifier audit
 5. `check:copy` — refuses hard-coded UI wording in `.svelte` templates
 6. `build`, then `check:bundle` — initial JS + CSS under 400 KB, self-hosted fonts under 250 KB, no third-party page-shell requests, example fixtures stay lazy
-7. browser tests in headless Chrome via `playwright-core`: `test:429` (rate-limit handling), `test:phone` (360 / 390 / 430 px layouts), `test:live` (WebSocket, new block, toast, chime, reduced motion, offline and example modes)
+7. browser tests in headless Chrome via `playwright-core`: `test:429` (rate-limit handling), `test:phone` (360 / 390 / 430 px layouts), `test:live` (WebSocket, new block, toast, chime, reduced motion, offline and example modes), `test:experience` (fixture startup budget, Depot accessibility, tracking, ticket download and offline reload)
 8. `story-facts/verify.sh` — checks every Milestones fact against mempool.space
 
 Useful switches: `SKIP_BROWSER=1 npm run verify` skips tests that need Chrome;
 `SKIP_NETWORK=1 npm run verify` skips the live story check. Browser tests use an installed
 Chrome; set `CHROME_PATH` if it is not in a standard location. On Linux CI with no Chrome,
 run `npx playwright-core install chromium`.
+
+After a production build, `npm run test:visual` also compares desktop and phone
+screenshots against `tests/visual/` with a 0.5% pixel-change allowance. Run separately
+on a consistent Chrome/OS setup because font rendering varies. Review differences in
+`test-results/` before intentionally regenerating with `npm run test:visual -- --update`.
 
 ### Classifier audit
 
@@ -82,7 +112,7 @@ All network calls go through one `DataSource` layer (`src/lib/data.ts`):
 - **Fallback:** [blockstream.info](https://blockstream.info) Esplora API when mempool.space REST calls fail.
 - **Price fallback:** [CoinGecko](https://www.coingecko.com) simple price API, named in the interface whenever it is used.
 
-If live data cannot load at all, the app enters **Example data** mode with a loud yellow
+If neither live data nor saved trucks are available, the app enters **Example data** mode with a yellow
 banner and a small bundled set of real historical transactions. “Find my block” refuses to
 answer in example mode because a wrong answer would be worse than none.
 
@@ -90,12 +120,12 @@ answer in example mode because a wrong answer would be worse than none.
 
 - One WebSocket carries blocks, mempool blocks, stats and the projected block; it reconnects
   with exponential backoff (2 s → 60 s).
-- If the socket is down, 30 s polling keeps data fresh (amber “Polling” dot); no polling runs
-  while the tab is hidden.
+- If the socket is down, 30 s polling keeps data fresh (amber “Polling” dot).
+  Parcel status checks pause in hidden tabs unless first-stamp alerts are enabled.
 - HTTP 429 pauses every data request, shows a banner with a countdown, honours a longer
   `Retry-After`, and backs off further on repeats (60 s → 300 s, capped at 5 minutes).
-- Confirmed transactions, blocks and historical prices are cached in IndexedDB with no expiry;
-  current prices for 60 s and the difficulty adjustment for 5 minutes.
+- IndexedDB caches older confirmed transactions, block data and historical quotes.
+  Unconfirmed transactions expire after 15 s. Status checks bypass that cache.
 
 ## Privacy and security
 
@@ -106,8 +136,8 @@ answer in example mode because a wrong answer would be worse than none.
   inscription image previews).
 - Inscription previews are opt-in and built locally from bytes already in the transaction;
   SVG, HTML and other active content are never rendered.
-- Settings and saved moments live only in `localStorage`; the app keeps working normally if
-  storage is blocked.
+- Settings, saved moments and pinned IDs use `localStorage`. If storage is blocked,
+  persistence and offline features may be unavailable.
 
 ## Deploy to Netlify
 
@@ -184,7 +214,7 @@ netlify.toml               Netlify build, cache and headers
 
 ## Known limits
 
-- Exact euro values depend on the price source; historical prices have hourly resolution and
+- Exact fiat values depend on the price source; historical prices have hourly resolution and
   none exist before about 2013, so old parcels show bitcoin only.
 - Change detection is a three-tier guess and is skipped for CoinJoin and token types.
 - Only the first inscription envelope in a parcel is decoded; content types are what the

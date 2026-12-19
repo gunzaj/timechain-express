@@ -1,4 +1,5 @@
 import { get, writable } from 'svelte/store';
+import { activeCurrency, examplePrice } from './currency';
 import { POLL_MS, RATE_POLL_MS, OLD_TRUCK_MS, PRICE_TTL_MS } from './config';
 import {
   cachedMempoolSource,
@@ -15,6 +16,7 @@ import {
   showToast,
 } from './store';
 import { audioUnlocked, playChime } from './sound';
+import { savedBlocks } from './savedBlocks';
 import type { Block, DifficultyAdjustment, FeesRecommended, LiveState, MempoolBlock, TxSummary } from './types';
 
 export function initialLiveState(): LiveState {
@@ -127,6 +129,7 @@ export class LiveEngine {
 
   private depPollTimer: ReturnType<typeof setInterval> | null = null;
   private priceTimer: ReturnType<typeof setInterval> | null = null;
+  private stopCurrency: (() => void) | null = null;
   private lightTimer: ReturnType<typeof setInterval> | null = null;
   private diffTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -141,6 +144,16 @@ export class LiveEngine {
   private visibilityHandler: (() => void) | null = null;
   private projectedTxMap = new Map<string, TxSummary>();
   private projectedTxSeq: number | null = null;
+  private offline = () => {
+    if (this.inExample) return;
+    this.stopWs();
+    this.state.update((s) => ({ ...s, status: 'offline' }));
+  };
+  private online = () => {
+    if (this.inExample) this.retryLive();
+    else if (this.routeName === 'depot') this.startDepot();
+    else this.startLight();
+  };
 
   // -------------------------------------------------------------------------
   // lifecycle
@@ -149,6 +162,17 @@ export class LiveEngine {
   init(): void {
     if (this.started) return;
     this.started = true;
+    let previous = activeCurrency;
+    this.stopCurrency = settings.subscribe(({ currency }) => {
+      if (previous === currency) return;
+      previous = currency;
+      this.state.update(s => ({ ...s, price: s.exampleMode ? examplePrice() : null, priceSource: null }));
+      if (!this.inExample) void this.refreshPrice();
+    });
+    if (typeof window !== 'undefined') {
+      window.addEventListener('offline', this.offline);
+      window.addEventListener('online', this.online);
+    }
     if (typeof document !== 'undefined') {
       this.visibilityHandler = () => this.setVisible(!document.hidden);
       document.addEventListener('visibilitychange', this.visibilityHandler);
@@ -167,6 +191,12 @@ export class LiveEngine {
 
   destroy(): void {
     this.started = false;
+    this.stopCurrency?.();
+    this.stopCurrency = null;
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('offline', this.offline);
+      window.removeEventListener('online', this.online);
+    }
     this.stopWs();
     this.clearTimers();
     if (this.gateWakeTimer) clearTimeout(this.gateWakeTimer);
@@ -455,7 +485,7 @@ export class LiveEngine {
         return;
       }
       if (!this.lastTip) {
-        await this.enterExampleMode();
+        await this.fallback();
       }
       return;
     }
@@ -482,6 +512,7 @@ export class LiveEngine {
     }
 
     // The rest loads in parallel and never blocks the first render.
+    const currency = activeCurrency;
     const extras = await Promise.allSettled([
       mempoolSource.getFeesRecommended(),
       mempoolSource.getMempoolInfo(),
@@ -501,7 +532,7 @@ export class LiveEngine {
       if (recentR.status === 'fulfilled' && recentR.value.length > 0) {
         next.recentTxs = mergeTxFeed(s.recentTxs, recentR.value);
       }
-      if (priceR.status === 'fulfilled') {
+      if (priceR.status === 'fulfilled' && currency === activeCurrency) {
         next.price = priceR.value;
         next.priceSource = cachedMempoolSource.lastPriceSource;
       }
@@ -528,7 +559,7 @@ export class LiveEngine {
       const rateLimited = results.some((r) => r.status === 'rejected' && isRateLimited(r.reason));
       let anyOk = false;
       const now = Date.now();
-      const patch: Partial<LiveState> = { lastUpdated: now };
+      const patch: Partial<LiveState> = {};
       if (blocksR.status === 'fulfilled') {
         anyOk = true;
         this.applyBlocksSnapshot(blocksR.value);
@@ -560,6 +591,7 @@ export class LiveEngine {
           };
         }
         if (anyOk) {
+          next.lastUpdated = now;
           next.loaded = true;
           next.status = this.wsConnected ? 'live' : 'polling';
         } else if (!this.wsConnected && !rateLimited) {
@@ -577,6 +609,7 @@ export class LiveEngine {
   }
 
   private async refreshAfterBlock(): Promise<void> {
+    const currency = activeCurrency;
     try {
       const [feesR, memR, diffR, priceR, blocksR] = await Promise.allSettled([
         mempoolSource.getFeesRecommended(),
@@ -595,7 +628,7 @@ export class LiveEngine {
         }
         if (memR.status === 'fulfilled') next.mempool = memR.value;
         if (diffR.status === 'fulfilled') next.difficulty = diffR.value;
-        if (priceR.status === 'fulfilled') {
+        if (priceR.status === 'fulfilled' && currency === activeCurrency) {
           next.price = priceR.value;
           next.priceSource = cachedMempoolSource.lastPriceSource;
         }
@@ -607,8 +640,10 @@ export class LiveEngine {
   }
 
   private async refreshPrice(): Promise<void> {
+    const currency = activeCurrency;
     try {
       const price = await cachedMempoolSource.getPriceNow();
+      if (currency !== activeCurrency || this.inExample) return;
       this.state.update((s) => ({ ...s, price, priceSource: cachedMempoolSource.lastPriceSource }));
     } catch {
       // keep the old price
@@ -638,7 +673,7 @@ export class LiveEngine {
     if (!prev) {
       // First data: no toast, no animation.
       this.lastTip = { height: top.height, hash: top.id };
-      this.state.update((s) => ({ ...s, tip: top, recentBlocks: sorted, loaded: true }));
+      this.state.update((s) => ({ ...s, tip: top, recentBlocks: sorted, loaded: true, lastUpdated: Date.now() }));
       return;
     }
     if (top.height > prev.height) {
@@ -722,6 +757,7 @@ export class LiveEngine {
 
   private async refreshLight(): Promise<void> {
     if (this.inExample || !this.started) return;
+    const currency = activeCurrency;
     const [blocksR, priceR, diffR] = await Promise.allSettled([
       mempoolSource.getRecentBlocks(),
       cachedMempoolSource.getPriceNow(),
@@ -729,13 +765,14 @@ export class LiveEngine {
     ]);
     if (this.inExample) return;
     if (blocksR.status === 'fulfilled') this.applyBlocksSnapshot(blocksR.value);
-    const ok = blocksR.status === 'fulfilled' || priceR.status === 'fulfilled' || diffR.status === 'fulfilled';
+    // Prices and difficulty can both come from IDB; neither proves connectivity.
+    const ok = blocksR.status === 'fulfilled' && blocksR.value.length > 0;
     const rateLimited =
       (blocksR.status === 'rejected' && isRateLimited(blocksR.reason)) ||
       (priceR.status === 'rejected' && isRateLimited(priceR.reason));
     this.state.update((s) => {
       const next = { ...s };
-      if (priceR.status === 'fulfilled') {
+      if (priceR.status === 'fulfilled' && currency === activeCurrency) {
         next.price = priceR.value;
         next.priceSource = cachedMempoolSource.lastPriceSource;
       }
@@ -749,8 +786,7 @@ export class LiveEngine {
       return next;
     });
     if (!ok && !rateLimited && !get(this.state).loaded) {
-      // Nothing at all on a cold non-Depot load: show example mode.
-      if (!mempoolGate.isPaused()) await this.enterExampleMode();
+      if (!mempoolGate.isPaused()) await this.fallback();
     }
   }
 
@@ -811,6 +847,18 @@ export class LiveEngine {
   // Example mode
   // -------------------------------------------------------------------------
 
+  private async fallback(): Promise<void> {
+    const saved = await savedBlocks();
+    if (!this.started || this.inExample || this.lastTip || get(this.state).loaded) return;
+    if (!saved.length) return this.enterExampleMode();
+    // A viewed height is not the chain tip. Keep polling without inventing
+    // confirmations or mixing live block records with example fixtures.
+    this.state.update((s) => ({
+      ...s, status: 'offline', loaded: true, lastUpdated: saved[0].savedAt,
+      price: null, priceSource: null, difficulty: null,
+    }));
+  }
+
   async enterExampleMode(): Promise<void> {
     if (this.inExample) return;
     this.inExample = true;
@@ -824,6 +872,7 @@ export class LiveEngine {
       this.state.update((s) => ({ ...s, status: 'offline', error: 'example-unavailable' }));
       return;
     }
+    if (!this.inExample) return;
     this.lastTip = ex.tipBlock ? { height: ex.tipBlock.height, hash: ex.tipBlock.id } : null;
     exampleMode.set(true);
     this.state.update((s) => ({
@@ -837,11 +886,11 @@ export class LiveEngine {
       recentTxs: ex.recentTxs,
       projectedTxs: ex.projected[0]?.transactions ?? [],
       mempool: ex.mempool,
-      price: ex.price,
+      price: examplePrice(),
       priceSource: 'mempool',
       feesRecommended: ex.fees,
       difficulty: ex.difficulty,
-      lastUpdated: Date.now(),
+      lastUpdated: 0,
       error: null,
     }));
   }

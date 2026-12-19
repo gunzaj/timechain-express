@@ -4,15 +4,13 @@
   import { GENESIS_TIMESTAMP } from '../lib/config';
   import { esploraSource } from '../lib/data';
   import {
-    capitalize,
     formatDateTimeLocal,
-    formatEuro,
-    formatEuroNumber,
-    formatGapWords,
     formatInt,
     formatUtcStamp,
   } from '../lib/format';
-  import { findBlockWithFallback, unixToLocalParts, zonedToUnix, type FindResult } from '../lib/find';
+  import { unixToLocalParts, zonedToUnix, type FindResult } from '../lib/find';
+  import { TIME } from '../lib/timeCopy';
+  import { PRICE_START, gapLabel, historicalPrice, lookupMoment, momentStamp, priceLabel, snapshot, subsidyLabel } from '../lib/timeMachine';
   import { drawCard } from '../lib/card';
   import { addMoment, loadMoments, removeMoment, saveMoments } from '../lib/moments';
   import { buildFindHash, defaultTimezone, navigate, type FindQuery } from '../lib/router';
@@ -23,7 +21,7 @@
 
   export let query: FindQuery;
 
-  type ResultWithSource = FindResult & { source: 'mempool' | 'esplora' };
+  type ResultWithSource = FindResult & { source: 'mempool' | 'esplora'; tipHeight: number };
 
   const SPARSE_GAP_SEC = 2 * 60 * 60;
 
@@ -70,6 +68,8 @@
   let copied = false;
   let copyError = false;
   let downloading = false;
+  let drawFailed = false;
+  let exportFailed = false;
   let moments: Moment[] = [];
   let canvasEl: HTMLCanvasElement | null = null;
   let shareInputEl: HTMLInputElement | null = null;
@@ -101,15 +101,25 @@
     const zone = query.tz || deviceTz;
     tz = zone;
     name = (query.name ?? '').slice(0, 40);
-    const parts = unixToLocalParts(query.ts, zone);
-    dateStr = parts.date;
-    timeStr = parts.time;
+    try {
+      const parts = unixToLocalParts(query.ts, zone);
+      dateStr = parts.date;
+      timeStr = parts.time;
+    } catch {
+      initDefaults();
+      formError = TIME.invalidMoment;
+      return;
+    }
     infoNote = '';
     formError = '';
     void runLookup(query.ts, zone, name, false);
   }
 
   function clearResult() {
+    lookupSeq++;
+    searching = false;
+    drawFailed = false;
+    exportFailed = false;
     result = null;
     resultPrice = undefined;
     saved = false;
@@ -134,22 +144,17 @@
   }
 
   async function runLookup(ts: number, zone: string, who: string, ambiguous: boolean) {
-    const seq = ++lookupSeq;
+    clearResult();
+    const seq = lookupSeq;
     searching = true;
-    formError = '';
     infoNote = ambiguous ? fillCopy(COPY.find.ambiguousDst, { zone }) : '';
-    result = null;
-    resultPrice = undefined;
-    saved = false;
-    copied = false;
-    copyError = false;
     if ($exampleMode) {
       searching = false;
       return;
     }
     try {
       const source = await getSource();
-      const res = await findBlockWithFallback(ts, source, esploraSource);
+      const res = await lookupMoment(ts, source, esploraSource);
       if (seq !== lookupSeq) return;
       if ('error' in res) {
         formError = messageFor(res.error);
@@ -161,14 +166,6 @@
       resultTz = zone;
       resultName = who.trim().slice(0, 40) || COPY.find.unnamed;
       searching = false;
-      try {
-        const p = await source.getPriceAt(res.winner.timestamp);
-        if (seq !== lookupSeq) return;
-        resultPrice = p != null && p > 0 ? p : null;
-      } catch {
-        if (seq !== lookupSeq) return;
-        resultPrice = null;
-      }
     } catch {
       if (seq !== lookupSeq) return;
       formError = COPY.find.lookupError;
@@ -209,26 +206,39 @@
       ? `${location.origin}${location.pathname}${buildFindHash({ ts: resultTs, tz: resultTz, name: resultName === COPY.find.unnamed ? '' : resultName })}`
       : '';
 
-  // Redraw the keepsake card whenever the name, result or price changes.
-  $: if (canvasEl && result && resultPrice !== undefined) {
-    drawCard(canvasEl, {
-      name: resultName,
-      height: result.winner.height,
-      hash: result.winner.id,
-      tz: resultTz,
-      blockTs: result.winner.timestamp,
-      gapSeconds: result.gapSeconds,
-      priceEur: resultPrice ?? null,
-    });
+  $: currency = $settings.currency;
+  $: if (result) {
+    const selected = currency;
+    const moment = result;
+    resultPrice = undefined;
+    void getSource().then(source => historicalPrice(source, moment.winner.timestamp, selected))
+      .catch(() => null)
+      .then(price => {
+        if (moment === result && currency === selected) resultPrice = price;
+      });
+  }
+  $: stats = result ? snapshot(result.winner, result.tipHeight) : null;
+  $: if (canvasEl && result) {
+    try {
+      drawCard(canvasEl, {
+        name: resultName,
+        height: result.winner.height,
+        hash: result.winner.id,
+        tz: resultTz,
+        blockTs: result.winner.timestamp,
+        gapSeconds: result.gapSeconds,
+        priceEur: resultPrice ?? null,
+      });
+      drawFailed = false;
+    } catch {
+      drawFailed = true;
+    }
   }
 
-  $: if (result && resultName) {
-    // Name field edits update the card live (and keep the shared link in step).
-    void resultName;
-  }
-
-  function onNameInput() {
-    if (result) resultName = name.trim().slice(0, 40) || COPY.find.unnamed;
+  function onNameInput(event: Event) {
+    if (!result) return;
+    resultName = (event.currentTarget as HTMLInputElement).value.trim().slice(0, 40) || COPY.find.unnamed;
+    saved = false;
   }
 
   function saveMoment() {
@@ -282,32 +292,37 @@
     }
   }
 
-  function downloadCard() {
+  async function downloadCard() {
     if (!canvasEl || !result || downloading) return;
+    const canvas = canvasEl;
+    const height = result.winner.height;
+    const seq = lookupSeq;
     downloading = true;
-    canvasEl.toBlob((blob) => {
-      downloading = false;
-      if (!blob) return;
+    exportFailed = false;
+    try {
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (seq !== lookupSeq) return;
+      if (!blob) throw new Error(TIME.exportError);
       const url = URL.createObjectURL(blob);
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `timechain-express-block-${result?.winner.height ?? 'moment'}.png`;
+      a.download = `timechain-express-block-${height}.png`;
       document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-    }, 'image/png');
+      try { a.click(); } finally { a.remove(); }
+    } catch {
+      if (seq === lookupSeq) exportFailed = true;
+    } finally {
+      downloading = false;
+    }
   }
 
-  function gapLabel(ts: number): string {
-    return capitalize(formatGapWords(ts - resultTs));
-  }
 </script>
 
 <div>
   <div class="page-head">
     <h1>{COPY.find.title}</h1>
-    <p>{COPY.find.subtitle}</p>
+    <p>{TIME.subtitle}</p>
   </div>
 
   {#if $exampleMode}
@@ -325,12 +340,13 @@
               id="find-name"
               type="text"
               maxlength="40"
+              disabled={searching}
               autocomplete="off"
               placeholder={COPY.find.namePlaceholder}
               bind:value={name}
               on:input={onNameInput}
             />
-            <p class="hint">{COPY.find.nameHint}</p>
+            <p class="hint">{TIME.nameHint}</p>
           </div>
 
           <div class="field-row">
@@ -432,18 +448,19 @@
                 <span class="find-preview-punch"></span>
               </div>
             </div>
-            <h2 id="find-preview-title">{COPY.find.previewTitle}</h2>
-            <p class="hint">{COPY.find.previewBody}</p>
+            <h2 id="find-preview-title">{TIME.preview}</h2>
+            <p class="hint">{TIME.previewBody}</p>
           </section>
         {/if}
 
         {#if result}
           <section class="result-card" aria-labelledby="result-title">
-            <h2 id="result-title" style="font-size:21px">{COPY.find.resultTitle}</h2>
+            <h2 id="result-title" style="font-size:21px">{TIME.closest}</h2>
+            <div>{fillCopy(COPY.find.localTimeNote, { date: momentStamp(resultTs, resultTz), tz: resultTz })}</div>
             <div class="result-block">{fillCopy(COPY.find.resultBlock, { height: formatInt(result.winner.height) })}</div>
-            <div class="result-gap">{gapLabel(result.winner.timestamp)}</div>
+            <div class="result-gap">{gapLabel(result.gapSeconds)}</div>
             <div class="result-stamps">
-              <div>{fillCopy(COPY.find.resultStampLocal, { date: formatDateTimeLocal(result.winner.timestamp, resultTz), tz: resultTz })}</div>
+              <div>{fillCopy(COPY.find.resultStampLocal, { date: momentStamp(result.winner.timestamp, resultTz), tz: resultTz })}</div>
               <div class="muted">{fillCopy(COPY.find.resultStampUtc, { stamp: formatUtcStamp(result.winner.timestamp) })}</div>
             </div>
 
@@ -451,8 +468,30 @@
               <p class="sparse-note">{COPY.find.sparse}</p>
             {/if}
 
-            {#if resultPrice != null}
-              <p class="price-note">{fillCopy(COPY.find.priceLine, { euro: formatEuroNumber(resultPrice) })}</p>
+            {#if stats}
+              <section class="snapshot" aria-labelledby="snapshot-title">
+                <h3 id="snapshot-title">{TIME.snapshot}</h3>
+                <p class="hint">{fillCopy(TIME.context, { height: formatInt(result.winner.height), source: TIME.sources[result.source] })}</p>
+                <dl>
+                  <div>
+                    <dt>{TIME.price}</dt>
+                    <dd aria-live="polite">{resultPrice === undefined ? TIME.checking : priceLabel(resultPrice)}</dd>
+                  </div>
+                  <div><dt>{TIME.subsidy}</dt><dd>{subsidyLabel(result.winner.height)}</dd></div>
+                  <div>
+                    <dt>{TIME.since}</dt>
+                    <dd>{stats.since == null ? TIME.unavailable : formatInt(stats.since)}</dd>
+                    {#if stats.since != null}<small>{fillCopy(TIME.tip, { height: formatInt(result.tipHeight) })}</small>{/if}
+                  </div>
+                  <div><dt>{TIME.tx}</dt><dd>{stats.transactions == null ? TIME.unavailable : formatInt(stats.transactions)}</dd></div>
+                  <div><dt>{TIME.size}</dt><dd>{stats.bytes == null ? TIME.unavailable : fillCopy(TIME.bytes, { count: formatInt(stats.bytes) })}</dd></div>
+                  <div><dt>{TIME.difficulty}</dt><dd>{stats.difficulty ?? TIME.unavailable}</dd></div>
+                </dl>
+                {#if resultPrice !== undefined}
+                  <p class="hint">{resultPrice != null ? TIME.estimate : result.winner.timestamp < PRICE_START ? TIME.early : TIME.missing}</p>
+                {/if}
+                <p class="hint">{TIME.subsidyNote}</p>
+              </section>
             {/if}
 
             {#if nerd}
@@ -464,7 +503,10 @@
               </div>
             {/if}
 
-            <p class="hint">{fillCopy(COPY.find.compared, { count: result.compared })}</p>
+            <details>
+              <summary>{TIME.why}</summary>
+              <p>{fillCopy(COPY.find.compared, { count: result.compared })} {TIME.method}</p>
+            </details>
             <p class="caveat">{COPY.find.caveat}</p>
 
             <div class="result-actions">
@@ -488,24 +530,24 @@
             <div class="neighbours">
               {#if result.prior}
                 <a class="neighbour" href={`#/truck/${result.prior.height}`}>
-                  <span class="neighbour-tag">{COPY.find.neighbourBefore}</span>
+                  <span class="neighbour-tag">{TIME.previous}</span>
                   <span class="neighbour-block">{fillCopy(COPY.find.blockLink, { height: formatInt(result.prior.height) })}</span>
                   <span class="neighbour-gap">{formatDateTimeLocal(result.prior.timestamp, resultTz)} ({resultTz})</span>
-                  <span class="neighbour-gap">{capitalize(formatGapWords(result.prior.timestamp - resultTs))}</span>
+                  <span class="neighbour-gap">{gapLabel(result.prior.timestamp - resultTs)}</span>
                 </a>
               {/if}
               <a class="neighbour winner" href={`#/truck/${result.winner.height}`}>
                 <span class="neighbour-tag">{COPY.find.winnerBadge}</span>
                 <span class="neighbour-block">{fillCopy(COPY.find.blockLink, { height: formatInt(result.winner.height) })}</span>
                 <span class="neighbour-gap">{formatDateTimeLocal(result.winner.timestamp, resultTz)} ({resultTz})</span>
-                <span class="neighbour-gap">{gapLabel(result.winner.timestamp)}</span>
+                <span class="neighbour-gap">{gapLabel(result.gapSeconds)}</span>
               </a>
               {#if result.next}
                 <a class="neighbour" href={`#/truck/${result.next.height}`}>
-                  <span class="neighbour-tag">{COPY.find.neighbourAfter}</span>
+                  <span class="neighbour-tag">{TIME.next}</span>
                   <span class="neighbour-block">{fillCopy(COPY.find.blockLink, { height: formatInt(result.next.height) })}</span>
                   <span class="neighbour-gap">{formatDateTimeLocal(result.next.timestamp, resultTz)} ({resultTz})</span>
-                  <span class="neighbour-gap">{capitalize(formatGapWords(result.next.timestamp - resultTs))}</span>
+                  <span class="neighbour-gap">{gapLabel(result.next.timestamp - resultTs)}</span>
                 </a>
               {/if}
             </div>
@@ -526,14 +568,15 @@
 
           <section class="card" aria-labelledby="card-title">
             <div class="card-head">
-              <h2 id="card-title" style="font-size:20px">{COPY.find.cardTitle}</h2>
+              <h2 id="card-title" style="font-size:20px">{TIME.ticket}</h2>
             </div>
             <div class="card-canvas-wrap">
-              <div class="card-canvas-inner" role="img" aria-label={fillCopy(COPY.find.cardAlt, { height: formatInt(result.winner.height) })}>
+              <div class="card-canvas-inner" class:failed={drawFailed} role="img" aria-label={fillCopy(TIME.alt, { height: formatInt(result.winner.height) })}>
                 <canvas bind:this={canvasEl} width="900" height="1200"></canvas>
               </div>
-              <button class="btn" type="button" on:click={downloadCard} disabled={downloading || resultPrice === undefined}>
-                <Icon name="download" size={16} /> {downloading ? COPY.find.cardDownloading : COPY.find.cardDownload}
+              {#if drawFailed || exportFailed}<p class="form-error" role="alert">{drawFailed ? TIME.drawError : TIME.exportError}</p>{/if}
+              <button class="btn" type="button" on:click={downloadCard} disabled={drawFailed || downloading || resultPrice === undefined}>
+                <Icon name="download" size={16} /> {downloading ? TIME.downloading : TIME.download}
               </button>
               <p class="hint">{COPY.find.cardNote}</p>
             </div>
@@ -543,3 +586,111 @@
     </div>
   {/if}
 </div>
+
+<style>
+  .snapshot h3 { margin: 0; font-size: 1.2rem; }
+  .snapshot dl {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    background: var(--line);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+    gap: 1px;
+    margin: 12px 0;
+  }
+  .snapshot dl > div {
+    background: var(--card);
+    padding: clamp(10px, 3cqi, 16px);
+  }
+  .snapshot dt, .snapshot small { font-size: 0.875rem; color: var(--muted); }
+  .snapshot dd {
+    color: var(--ink-hi);
+    font: 750 clamp(1rem, 4.5cqi, 1.4rem) / 1.2 var(--font-head);
+    font-variant-numeric: tabular-nums;
+    margin: 4px 0 0;
+  }
+  summary { cursor: pointer; font-weight: 700; }
+  summary:hover { text-decoration: underline; }
+  details p { margin: 8px 0 0; }
+  .card-canvas-inner.failed { display: none; }
+  .card-canvas-wrap .btn { max-width: 100%; white-space: normal; }
+  @container (max-width: 335px) {
+    .snapshot dl { grid-template-columns: minmax(0, 1fr); }
+  }
+  .find-layout > .stack {
+    container-type: inline-size;
+    min-width: 0;
+  }
+  .find-form .btn,
+  .result-actions .btn {
+    flex: 1 1 auto;
+  }
+  .saved-meta,
+  .neighbour-gap,
+  .result-card {
+    overflow-wrap: anywhere;
+  }
+  .result-card {
+    --inset: clamp(16px, 5cqi, 28px);
+    padding: var(--inset);
+    background:
+      repeating-linear-gradient(115deg,
+        var(--orange) 0 14px, transparent 14px 23px,
+        var(--ink-hi) 23px 37px, transparent 37px 46px)
+        top / 100% 6px no-repeat,
+      linear-gradient(150deg, var(--card-hi), var(--card-warm));
+    border: 1px solid var(--line-strong);
+    box-shadow: var(--shadow-md);
+  }
+  .result-card h2 {
+    color: var(--kraft-ink);
+    margin-top: 6px;
+    text-wrap: balance;
+  }
+  .result-block {
+    font-size: clamp(28px, 9cqi, 48px);
+  }
+  .result-gap {
+    color: var(--green);
+    background: var(--card);
+    border: 1px solid currentColor;
+    border-radius: 5px;
+    box-shadow: none;
+  }
+  .result-stamps {
+    margin-block: 4px;
+    border-block: 1px dashed var(--line-strong);
+    padding-block: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .result-stamps > :first-child,
+  .neighbour-gap:last-child {
+    font-weight: 700;
+  }
+  .neighbour-gap:last-child {
+    margin-top: auto;
+    padding-top: 6px;
+  }
+  .result-actions {
+    border-top: 1px dashed var(--line-strong);
+    margin-inline: calc(-1 * var(--inset));
+    padding: 16px var(--inset) 0;
+  }
+  @container (max-width: 490px) {
+    .neighbours {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .result-actions .btn {
+      flex-basis: 100%;
+    }
+  }
+  @container (max-width: 370px) {
+    .field-row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .share-row .btn {
+      width: 100%;
+    }
+  }
+</style>

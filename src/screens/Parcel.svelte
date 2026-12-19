@@ -9,10 +9,9 @@
     feeValueText,
     formatAmount,
     formatBytes,
-    formatEuroNumber,
+    formatFiat,
     formatInt,
     formatRate,
-    satsToEuro,
     shortId,
   } from '../lib/format';
   import { live } from '../lib/live';
@@ -21,14 +20,20 @@
   import { is2of2P2WSH, isReplaceable } from '../lib/script';
   import { exampleMode, getSource, settings } from '../lib/store';
   import { TYPES_BY_ID } from '../lib/typesTable';
-  import type { AddressStats, RbfInfo, Tx } from '../lib/types';
+  import type { AddressStats, RbfInfo, Tx, TxStatus } from '../lib/types';
+  import {
+    estimateInclusion, focusedParcel, pinLimit, pins, setPinned, stampCount, storageFailed, tracking,
+  } from '../lib/tracking';
+  import { trackingCopy as t } from '../lib/trackingCopy';
   import { isTokenKind, summaryToCtx } from '../lib/view';
 
   import BadgePills from '../components/BadgePills.svelte';
+  import Learn from '../components/Learn.svelte';
   import Icon from '../components/Icon.svelte';
   import Sentence from '../components/Sentence.svelte';
   import StampDots from '../components/StampDots.svelte';
   import Sticker from '../components/Sticker.svelte';
+  import TrackingAlerts from '../components/TrackingAlerts.svelte';
 
   export let txid: string;
 
@@ -74,7 +79,7 @@
   $: units = $settings.units as Units;
   $: nerd = $settings.nerd;
   $: if (txid !== undefined) {
-    const k = `${txid}|${$exampleMode}`;
+    const k = `${txid}|${$exampleMode}|${$settings.currency}`;
     if (k !== loadKey) {
       loadKey = k;
       void load();
@@ -83,6 +88,7 @@
 
   async function load() {
     const seq = ++loadSeq;
+    focusedParcel.set(null);
     loading = true;
     error = false;
     notFound = false;
@@ -102,6 +108,7 @@
     }
     try {
       const source = await getSource();
+      if (seq !== loadSeq) return;
       let fetched: Tx;
       try {
         fetched = await source.getTx(txid);
@@ -122,8 +129,10 @@
       else {
         try {
           const tip = await source.getTip();
+          if (seq !== loadSeq) return;
           tipHeight = tip.height;
         } catch {
+          if (seq !== loadSeq) return;
           tipHeight = null;
         }
       }
@@ -136,14 +145,15 @@
           const rows = await source.getBlockSummary(fetched.status.block_hash);
           if (seq === loadSeq) blockCtx = summaryToCtx(rows);
         } catch {
-          blockCtx = [];
+          if (seq === loadSeq) blockCtx = [];
         }
       }
       if (seq !== loadSeq) return;
 
       // Price: historical for confirmed parcels older than 24 hours.
-      priceCtx = await resolvePrice(source, fetched.status?.block_time, Date.now(), $liveState.price);
+      const priceResult = await resolvePrice(source, fetched.status?.block_time, Date.now(), $liveState.price);
       if (seq !== loadSeq) return;
+      priceCtx = priceResult;
 
       classification = classifyTx(fetched, {
         units,
@@ -152,12 +162,14 @@
         now: Date.now(),
       });
       loading = false;
+      if (!$exampleMode) focusedParcel.set({ id: txid, status: fetched.status });
 
       if (!fetched.status?.confirmed && source.getRbfInfo) {
         try {
-          rbfInfo = await source.getRbfInfo(txid);
+          const info = await source.getRbfInfo(txid);
+          if (seq === loadSeq && !tx?.status?.confirmed) rbfInfo = info;
         } catch {
-          rbfInfo = null;
+          // Optional metadata; tracking continues independently.
         }
       }
     } catch {
@@ -168,9 +180,36 @@
   }
 
   function retry() {
-    loadKey = '';
-    loadKey = `${txid}|${$exampleMode}`;
     void load();
+  }
+
+  // Keep the open parcel and its optional checks in place as it joins a block.
+  async function applyStatus(current: Tx, status: TxStatus) {
+    const seq = loadSeq;
+    const updated = { ...current, status };
+    tx = updated;
+    blockCtx = [];
+    rbfInfo = null;
+    reclassKey = '';
+    const source = await getSource();
+    if (seq !== loadSeq || tx !== updated) return;
+    const [rows, priceResult] = await Promise.all([
+      status.block_hash ? source.getBlockSummary(status.block_hash).catch(() => []) : [],
+      resolvePrice(source, status.block_time, Date.now(), $liveState.price),
+    ]);
+    if (seq !== loadSeq || tx !== updated) return;
+    blockCtx = summaryToCtx(rows);
+    priceCtx = priceResult;
+    reclassKey = '';
+  }
+
+  $: reading = !$exampleMode && tx?.txid === txid ? $tracking.readings[txid] : undefined;
+  $: if (!loading && tx && reading?.status && (
+    tx.status?.confirmed !== reading.status.confirmed ||
+    tx.status?.block_hash !== reading.status.block_hash ||
+    tx.status?.block_height !== reading.status.block_height
+  )) {
+    void applyStatus(tx, reading.status);
   }
 
   $: if (tx && priceCtx && !loading) {
@@ -205,6 +244,7 @@
 
   onDestroy(() => {
     loadSeq += 1;
+    focusedParcel.set(null);
     if (imageUrl) URL.revokeObjectURL(imageUrl);
   });
 
@@ -222,8 +262,7 @@
 
   $: liveTip = $liveState.tip?.height ?? null;
   $: effectiveTip = liveTip != null && (tipHeight == null || liveTip > tipHeight) ? liveTip : tipHeight;
-  $: stamps =
-    confirmed && blockHeight != null && effectiveTip != null ? Math.max(1, effectiveTip - blockHeight + 1) : 0;
+  $: stamps = stampCount(tx?.status, effectiveTip);
   $: stampStatus = !confirmed
     ? COPY.parcel.stampsWaiting
     : stamps >= 6
@@ -233,9 +272,12 @@
 
   $: loadedStepDone = confirmed;
   $: deliveredStepDone = confirmed && stamps >= 6;
-  $: currentFeeRate = $liveState.feesRecommended?.halfHourFee ?? $liveState.feesRecommended?.fastestFee ?? null;
+  $: pinned = $pins.includes(txid);
+  $: pinFull = !pinned && $pins.length >= pinLimit;
 
   $: details = classification?.details;
+  $: estimate = details && !$exampleMode && !$tracking.offline && !reading?.error
+    ? estimateInclusion(details.rate, $tracking.fees) : null;
   $: amountText = details ? formatAmount(details.amountSent, units) : '';
   $: amountEuroSub = details ? amountParts(details.amountSent, units, price).sub ?? '' : '';
   $: feeText = details ? feeValueText(details.fee, price, units) : '';
@@ -245,7 +287,7 @@
 
   $: historicalLine =
     priceCtx?.historical && priceCtx.price != null
-      ? fillCopy(COPY.parcel.historicalLine, { euro: formatEuroNumber(priceCtx.price), date: priceCtx.dateText })
+      ? fillCopy(COPY.parcel.historicalLine, { price: formatFiat(priceCtx.price), date: priceCtx.dateText })
       : '';
   $: noPriceLine = priceCtx?.noPrice ? fillCopy(COPY.parcel.noPriceLine, { date: priceCtx.dateText }) : '';
 
@@ -447,7 +489,15 @@
   {:else}
     <div class="parcel-top">
       <h1 style="margin:0">{fillCopy(COPY.parcel.title, { id: shortId(tx.txid) })}</h1>
+      {#if !$exampleMode}
+        <button class="btn secondary small" type="button" disabled={pinFull}
+          aria-pressed={pinned} on:click={() => setPinned(txid, !pinned)}>{pinned ? t.unpin : t.pin}</button>
+      {/if}
     </div>
+    {#if !$exampleMode}
+      <p class="hint pin-note">{t.privacy}</p>
+      {#if pinFull || $storageFailed}<p class="hint" role="status">{pinFull ? t.limit : t.storage}</p>{/if}
+    {/if}
 
     <div class="parcel-top">
       <span class="parcel-type">
@@ -522,12 +572,14 @@
       </div>
     </div>
 
+    <Learn {tx} target={$tracking.offline || reading?.error ? null : $tracking.fees?.halfHourFee ?? null} />
+
     <section class="stamp-box" class:delivered={stamps >= 6} aria-labelledby="stamps-title">
       <div class="stamp-box-left">
         <h3 id="stamps-title">{COPY.parcel.stampsTitle}</h3>
         <p class="hint">{COPY.parcel.stampsExplainer}</p>
       </div>
-      <div class="stamp-box-right">
+      <div class="stamp-box-right" aria-live="polite">
         <StampDots {stamps} />
         <strong class="stamp-status">{stampStatus}</strong>
       </div>
@@ -542,11 +594,11 @@
           <span class="journey-dot">{confirmed ? '✓' : '1'}</span>
           <span class="journey-name">{COPY.parcel.journeyDepot}</span>
         </div>
-        <div class="journey-step" class:done={loadedStepDone} class:current={confirmed && !loadedStepDone}>
+        <div class="journey-step" class:done={loadedStepDone} class:current={loadedStepDone && !deliveredStepDone}>
           <span class="journey-dot">{loadedStepDone ? '✓' : '2'}</span>
           <span class="journey-name">{COPY.parcel.journeyLoaded}</span>
         </div>
-        <div class="journey-step" class:done={deliveredStepDone} class:current={loadedStepDone && !deliveredStepDone}>
+        <div class="journey-step" class:done={deliveredStepDone} class:current={deliveredStepDone}>
           <span class="journey-dot">{deliveredStepDone ? '✓' : '3'}</span>
           <span class="journey-name">{COPY.parcel.journeyDelivered}</span>
         </div>
@@ -554,8 +606,8 @@
       <p class="journey-note" style="margin-top:8px">
         {#if !confirmed}
           {COPY.parcel.journeyWaiting}
-          {#if currentFeeRate != null}
-            {' '}{fillCopy(COPY.parcel.waitingFeeLine, { rate: formatRate(currentFeeRate) })}
+          {#if estimate}
+            {' '}{t.estimate[estimate]} {t.estimateNote}
           {/if}
         {:else if deliveredStepDone}
           {COPY.parcel.journeyDeliveredText}
@@ -563,6 +615,14 @@
           {fillCopy(COPY.parcel.journeyLoadedText, { left: leftForDelivery })}
         {/if}
       </p>
+      {#if !$exampleMode && !deliveredStepDone}
+        <p class="hint" role="status">
+          {#if $tracking.offline}{t.offline}
+          {:else if reading?.error}{t[reading.error]}
+          {:else if !confirmed}{t.watching}{/if}
+        </p>
+        {#if !confirmed}<TrackingAlerts />{/if}
+      {/if}
     </section>
 
     {#if !confirmed && (rbfLocal || rbfReplaces.length > 0 || rbfReplacements.length > 0)}
@@ -798,3 +858,7 @@
     {/if}
   {/if}
 </div>
+
+<style>
+  .pin-note { margin: 0; }
+</style>

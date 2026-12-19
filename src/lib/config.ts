@@ -8,8 +8,10 @@ export const WS_URL = 'wss://mempool.space/api/v1/ws';
 export const COINGECKO_BASE = 'https://api.coingecko.com/api/v3';
 
 export const LOCALE = 'en-GB';
-export const CURRENCY = 'EUR';
-export const CURRENCY_SYMBOL = '€';
+export const CURRENCIES = ['USD', 'EUR', 'GBP'] as const;
+export type Currency = typeof CURRENCIES[number];
+export const DEFAULT_CURRENCY: Currency = 'USD';
+export const SYMBOLS: Record<Currency, string> = { USD: '$', EUR: '€', GBP: '£' };
 
 export const BLOCK_CAPACITY_VB = 1_000_000;
 export const GENESIS_TIMESTAMP = 1231006505; // 3 Jan 2009 18:15:05 UTC
@@ -27,16 +29,21 @@ export const RATE_LIMIT_BASE_MS = 60_000;
 export const RATE_LIMIT_MAX_MS = 300_000;
 
 export const STORAGE_KEYS = {
+  currency: 'pp.currency',
+  learn: 'pp.learn',
   nerd: 'pp.nerd',
   units: 'pp.units',
   tokens: 'pp.tokens',
   sound: 'pp.sound',
+  theme: 'pp.theme',
   market: 'pp.market',
   moments: 'pp.moments',
 } as const;
 
 export type Units = 'btc' | 'sats';
 export type TokensSetting = 'show' | 'collapse' | 'hide';
+export type Theme = 'paper' | 'mint' | 'sky' | 'peach' | 'lilac' | 'midnight';
+export const THEMES: readonly Theme[] = ['paper', 'mint', 'sky', 'peach', 'lilac', 'midnight'];
 export type Tier = 'cheap' | 'normal' | 'rushed';
 
 export const TIER_SHADES: Record<Tier, { fill: string; edge: string }> = {

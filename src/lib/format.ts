@@ -1,4 +1,5 @@
-import { LOCALE, SATS_PER_BTC, CURRENCY_SYMBOL, type Units } from './config';
+import { LOCALE, SATS_PER_BTC, type Units } from './config';
+import { currencySymbol } from './currency';
 
 export const intlNumber = (locale = LOCALE) => new Intl.NumberFormat(locale);
 
@@ -32,8 +33,8 @@ export function formatAmount(sats: number, units: Units, locale = LOCALE): strin
   return units === 'sats' ? formatSats(sats, locale) : formatBtc(sats, locale);
 }
 
-/** Euro value with no symbol. 100+ has no decimals, 0.01..100 has two. */
-export function formatEuroNumber(eur: number, locale = LOCALE): string {
+/** Fiat value with no symbol. 100+ has no decimals, 0.01..100 has two. */
+function formatFiatNumber(eur: number, locale = LOCALE): string {
   const decimals = eur >= 100 ? 0 : 2;
   return new Intl.NumberFormat(locale, {
     minimumFractionDigits: decimals,
@@ -41,11 +42,11 @@ export function formatEuroNumber(eur: number, locale = LOCALE): string {
   }).format(eur);
 }
 
-export function formatEuro(eur: number, locale = LOCALE): string {
-  return `${CURRENCY_SYMBOL}${formatEuroNumber(eur, locale)}`;
+export function formatFiat(value: number, locale = LOCALE): string {
+  return `${currencySymbol()}${formatFiatNumber(value, locale)}`;
 }
 
-export function satsToEuro(sats: number, price: number | null | undefined): number | null {
+export function satsToFiat(sats: number, price: number | null | undefined): number | null {
   if (!price || price <= 0) return null;
   return (sats / SATS_PER_BTC) * price;
 }
@@ -58,15 +59,14 @@ export function amountParts(
   locale = LOCALE,
 ): { label: string; sub?: string } {
   const label = formatAmount(sats, units, locale);
-  const eur = satsToEuro(sats, price);
-  if (eur == null) return { label };
-  if (eur < 0.01) return { label, sub: 'less than a cent' };
-  return { label, sub: `about ${formatEuro(eur, locale)}` };
+  const value = satsToFiat(sats, price);
+  if (value == null) return { label };
+  return { label, sub: value < 0.01 ? feeFiat(value, locale) : `about ${formatFiat(value, locale)}` };
 }
 
-export function feeEuro(eur: number, locale = LOCALE): string {
-  if (eur < 0.01) return 'under €0.01';
-  return formatEuro(eur, locale);
+export function feeFiat(value: number, locale = LOCALE): string {
+  if (value < 0.01) return `under ${formatFiat(0.01, locale)}`;
+  return formatFiat(value, locale);
 }
 
 /** Fee chip text: "€1.20 fee", "fee under €0.01", or "0.99 BTC fee" when no price. */
@@ -76,10 +76,10 @@ export function feeChipText(
   units: Units,
   locale = LOCALE,
 ): string {
-  const eur = satsToEuro(sats, price);
-  if (eur == null) return `${formatAmount(sats, units, locale)} fee`;
-  if (eur < 0.01) return 'fee under €0.01';
-  return `${formatEuro(eur, locale)} fee`;
+  const value = satsToFiat(sats, price);
+  if (value == null) return `${formatAmount(sats, units, locale)} fee`;
+  if (value < 0.01) return `fee ${feeFiat(value, locale)}`;
+  return `${formatFiat(value, locale)} fee`;
 }
 
 /** Standalone fee value for "the fee was {fee}" / "Fee: {fee}". */
@@ -89,10 +89,8 @@ export function feeValueText(
   units: Units,
   locale = LOCALE,
 ): string {
-  const eur = satsToEuro(sats, price);
-  if (eur == null) return formatAmount(sats, units, locale);
-  if (eur < 0.01) return 'under €0.01';
-  return formatEuro(eur, locale);
+  const value = satsToFiat(sats, price);
+  return value == null ? formatAmount(sats, units, locale) : feeFiat(value, locale);
 }
 
 export function feePhraseParts(
@@ -101,10 +99,7 @@ export function feePhraseParts(
   units: Units,
   locale = LOCALE,
 ): { label: string } {
-  const eur = satsToEuro(sats, price);
-  if (eur == null) return { label: `${formatAmount(sats, units, locale)} fee` };
-  if (eur < 0.01) return { label: 'fee under €0.01' };
-  return { label: `${formatEuro(eur, locale)} fee` };
+  return { label: feeChipText(sats, price, units, locale) };
 }
 
 export function feeEverydayPhrase(eur: number, anchors: readonly { max: number; phrase: string }[]): string {
@@ -253,8 +248,7 @@ export function formatFullness(ratio: number): string {
 
 /** "€1.20" or "under €0.01" for a fee-sized euro amount. */
 export function euroFeeWords(eur: number, locale = LOCALE): string {
-  if (eur < 0.01) return 'under €0.01';
-  return formatEuro(eur, locale);
+  return feeFiat(eur, locale);
 }
 
 export function capitalize(s: string): string {

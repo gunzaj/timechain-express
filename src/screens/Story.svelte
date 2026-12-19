@@ -1,7 +1,7 @@
 <script lang="ts">
   import { COPY, fillCopy } from '../lib/copy';
   import { computeHalving } from '../lib/halving';
-  import { formatAmount, formatEuro, formatInt } from '../lib/format';
+  import { formatAmount, formatFiat, formatInt } from '../lib/format';
   import { live } from '../lib/live';
   import { settings } from '../lib/store';
   import type { Units } from '../lib/config';
@@ -14,7 +14,7 @@
   $: tip = $liveState.tip?.height ?? null;
   $: info = tip != null ? computeHalving(tip, $liveState.difficulty, Date.now()) : null;
   $: price = $liveState.price;
-  $: pizzaEuro = price != null && price > 0 ? formatEuro(10000 * price) : null;
+  $: pizzaValue = price != null && price > 0 ? formatFiat(10000 * price) : null;
 
   /** In sats mode, rewrite the story cards' BTC amounts as whole sats. */
   function unitize(text: string): string {
@@ -67,7 +67,7 @@
         {/if}
         {#if card.id === 'pizza'}
           <p class="story-pizza">
-            {pizzaEuro != null ? fillCopy(COPY.story.pizzaToday, { euro: pizzaEuro }) : COPY.story.pizzaNoPrice}
+            {pizzaValue != null ? fillCopy(COPY.story.pizzaToday, { euro: pizzaValue }) : COPY.story.pizzaNoPrice}
           </p>
         {/if}
         <div class="btn-row">
@@ -106,3 +106,108 @@
     </article>
   </div>
 </div>
+
+<style>
+  .timeline {
+    width: 100%;
+    max-width: none;
+    --gutter: clamp(24px, 4vw, 42px);
+    padding-left: var(--gutter);
+  }
+  .timeline::before {
+    width: 2px;
+    top: 34px;
+  }
+  .story-card,
+  .coming-up {
+    --pad: clamp(16px, 3vw, 28px);
+    padding: var(--pad);
+    overflow-wrap: anywhere;
+  }
+  .story-card::before,
+  .coming-up::before {
+    left: calc(1px - var(--gutter));
+  }
+  .story-card {
+    /* A sunrise over the route for the first two dispatches. */
+    --print: var(--orange);
+    --art:
+      linear-gradient(155deg, transparent 58%, var(--kraft-edge) 59%),
+      linear-gradient(205deg, transparent 58%, var(--kraft-mid) 59%),
+      radial-gradient(circle at 46% 40%, currentColor 18%, transparent 19%);
+  }
+  .story-card:has(#story-payment) {
+    --print: var(--green);
+    --art:
+      linear-gradient(215deg, transparent 46%, currentColor 47% 53%, transparent 54%) 20% 32% / 38% 32% no-repeat,
+      linear-gradient(145deg, transparent 46%, currentColor 47% 53%, transparent 54%) 80% 32% / 38% 32% no-repeat,
+      linear-gradient(var(--kraft), var(--kraft)) center / 76% 55% no-repeat;
+  }
+  .story-card:has(.story-pizza) {
+    --print: var(--red);
+    --art:
+      radial-gradient(circle at 39% 40%, currentColor 7%, transparent 8%),
+      radial-gradient(circle at 64% 47%, currentColor 7%, transparent 8%),
+      radial-gradient(circle at 48% 64%, currentColor 7%, transparent 8%),
+      radial-gradient(circle, var(--kraft) 45%, var(--kraft-edge) 46% 55%, transparent 56%);
+  }
+  .story-card:has(.story-reward) {
+    --print: var(--orange);
+    --art:
+      radial-gradient(circle, transparent 52%, var(--paper-warm) 53%),
+      conic-gradient(currentColor 50%, var(--kraft) 0);
+  }
+  .story-card:has(#story-segwit, #story-taproot) {
+    --print: var(--blue);
+    --art: repeating-linear-gradient(135deg, currentColor 0 3px, transparent 3px 8px)
+      center / 65% 65% no-repeat;
+  }
+  .story-card::after {
+    content: '';
+    position: absolute;
+    top: var(--pad);
+    right: var(--pad);
+    width: 54px;
+    aspect-ratio: 1;
+    color: var(--print);
+    background: var(--art), var(--paper-warm);
+    border: 3px dotted var(--line-strong);
+    outline: 1px solid currentColor;
+    outline-offset: -6px;
+    transform: rotate(5deg);
+  }
+  .story-date {
+    margin: 0 62px 14px 0;
+    font-size: 14px;
+  }
+  .story-body {
+    max-width: 68ch;
+    line-height: 1.6;
+  }
+  .story-reward {
+    background: var(--kraft-light);
+    color: var(--kraft-ink);
+    border-color: var(--kraft-edge);
+  }
+  .story-card .btn-row {
+    border-top: 1px dashed var(--line);
+    padding-top: 14px;
+    margin-top: 16px;
+  }
+  @media (min-width: 760px) {
+    .story-card {
+      padding-right: 150px;
+    }
+    .story-card::after {
+      width: 88px;
+      top: 36px;
+      right: 32px;
+      border-width: 4px;
+      outline-offset: -9px;
+    }
+    .story-date {
+      display: inline-block;
+      margin: 0 0 12px 10px;
+    }
+  }
+</style>

@@ -101,7 +101,7 @@ export async function installFixtureRoutes(context: BrowserContext, hooks: MockH
       }
       if (path === '/api/mempool') return json(route, { count: 2046, vsize: 998449, total_fee: 12_345_678 });
       if (path === '/api/mempool/recent') return json(route, mainTxs.slice(0, 10));
-      if (path === '/api/v1/prices') return json(route, { EUR: 90000, USD: 100000, time: Math.floor(Date.now() / 1000) });
+      if (path === '/api/v1/prices') return json(route, { EUR: 90000, USD: 100000, GBP: 80000, time: Math.floor(Date.now() / 1000) });
       if (path === '/api/v1/difficulty-adjustment') {
         return json(route, {
           progressPercent: 42.5,
@@ -116,7 +116,7 @@ export async function installFixtureRoutes(context: BrowserContext, hooks: MockH
       }
       if (path === '/api/v1/historical-price') {
         const ts = Number(url.searchParams.get('timestamp') ?? Math.floor(Date.now() / 1000));
-        return json(route, { prices: [[ts, 90000]] });
+        return json(route, { prices: [{ time: ts, USD: 60000, EUR: 55000, GBP: 50000 }] });
       }
       m = /^\/api\/v1\/block\/([0-9a-f]{64})\/summary$/.exec(path);
       if (m) {
@@ -160,6 +160,11 @@ export async function installFixtureRoutes(context: BrowserContext, hooks: MockH
         const tx = txById.get(m[1]);
         if (!tx) return json(route, { error: 'not found' }, 404);
         return json(route, tx);
+      }
+      m = /^\/api\/tx\/([0-9a-f]{64})\/status$/.exec(path);
+      if (m) {
+        const tx = txById.get(m[1]);
+        return tx ? json(route, tx.status) : json(route, { error: 'not found' }, 404);
       }
       m = /^\/api\/tx\/([0-9a-f]{64})\/outspends$/.exec(path);
       if (m) {

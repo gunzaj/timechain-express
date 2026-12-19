@@ -1,5 +1,6 @@
 import { derived, get, writable } from 'svelte/store';
-import { STORAGE_KEYS, type TokensSetting, type Units } from './config';
+import { CURRENCIES, DEFAULT_CURRENCY, STORAGE_KEYS, THEMES, type Currency, type Theme, type TokensSetting, type Units } from './config';
+import { setCurrency } from './currency';
 import {
   FeeReadingGate,
   MarketTracker,
@@ -16,10 +17,13 @@ import { ExampleSource, exampleFeesRecommended, exampleProjected, exampleRecentT
 // ---------------------------------------------------------------------------
 
 export interface Settings {
+  currency: Currency;
+  learn: boolean;
   nerd: boolean;
   units: Units;
   tokens: TokensSetting;
   sound: boolean;
+  theme: Theme;
 }
 
 function safeGet(key: string): string | null {
@@ -39,11 +43,13 @@ function safeSet(key: string, value: string): void {
 }
 
 export function defaultSettings(): Settings {
-  return { nerd: false, units: 'btc', tokens: 'collapse', sound: false };
+  return { currency: DEFAULT_CURRENCY, learn: false, nerd: false, units: 'btc', tokens: 'collapse', sound: false, theme: 'paper' };
 }
 
 export function loadSettings(): Settings {
   const s = defaultSettings();
+  s.currency = CURRENCIES.find(code => code === safeGet(STORAGE_KEYS.currency)) ?? DEFAULT_CURRENCY;
+  s.learn = safeGet(STORAGE_KEYS.learn) === '1';
   const nerd = safeGet(STORAGE_KEYS.nerd);
   if (nerd === '1' || nerd === 'true') s.nerd = true;
   const units = safeGet(STORAGE_KEYS.units);
@@ -52,16 +58,22 @@ export function loadSettings(): Settings {
   if (tokens === 'show' || tokens === 'collapse' || tokens === 'hide') s.tokens = tokens;
   const sound = safeGet(STORAGE_KEYS.sound);
   if (sound === '1' || sound === 'true') s.sound = true;
+  const theme = safeGet(STORAGE_KEYS.theme);
+  if (THEMES.includes(theme as Theme)) s.theme = theme as Theme;
   return s;
 }
 
 export const settings = writable<Settings>(loadSettings());
 
 settings.subscribe((s) => {
+  setCurrency(s.currency);
+  safeSet(STORAGE_KEYS.currency, s.currency);
+  safeSet(STORAGE_KEYS.learn, s.learn ? '1' : '0');
   safeSet(STORAGE_KEYS.nerd, s.nerd ? '1' : '0');
   safeSet(STORAGE_KEYS.units, s.units);
   safeSet(STORAGE_KEYS.tokens, s.tokens);
   safeSet(STORAGE_KEYS.sound, s.sound ? '1' : '0');
+  safeSet(STORAGE_KEYS.theme, s.theme);
 });
 
 export function updateSetting<K extends keyof Settings>(key: K, value: Settings[K]): void {

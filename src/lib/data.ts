@@ -1,11 +1,13 @@
 import {
   API_BASE,
   COINGECKO_BASE,
+  type Currency,
   ESPLORA_BASE,
   RATE_LIMIT_BASE_MS,
   RATE_LIMIT_MAX_MS,
   WS_URL,
 } from './config';
+import { activeCurrency } from './currency';
 import { parseApiTimestamp, type BlockAtOrBefore, type FindDataSource } from './find';
 import { idbGet, idbSet } from './idb';
 import type {
@@ -19,6 +21,7 @@ import type {
   RbfInfo,
   Tip,
   Tx,
+  TxStatus,
   TxSummary,
 } from './types';
 
@@ -188,8 +191,8 @@ export interface DataSource extends FindDataSource {
   getOutspends(txid: string): Promise<Outspend[]>;
   getAddressStats(addr: string): Promise<AddressStats>;
   getRbfInfo?(txid: string): Promise<RbfInfo | null>;
-  getPriceNow(): Promise<number>;
-  getPriceAt(ts: number): Promise<number | null>;
+  getPriceNow(currency?: Currency): Promise<number>;
+  getPriceAt(ts: number, currency?: Currency): Promise<number | null>;
   getDifficultyAdjustment(): Promise<DifficultyAdjustment>;
   blockAtOrBefore(ts: number): Promise<BlockAtOrBefore | null>;
   // Live depot extras (queue forecast, waiting count, recent parcels, fee estimates).
@@ -245,6 +248,9 @@ export class HttpClient {
       throw new RateLimitedError(this.gate.remainingMs());
     }
     const ctrl = new AbortController();
+    const abort = () => ctrl.abort();
+    if (init.signal?.aborted) abort();
+    else init.signal?.addEventListener('abort', abort, { once: true });
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     let res: Response;
     try {
@@ -253,6 +259,7 @@ export class HttpClient {
       throw new HttpError(0, `Network error: ${(err as Error)?.message ?? 'failed'}`);
     } finally {
       clearTimeout(timer);
+      init.signal?.removeEventListener('abort', abort);
     }
     if (res.status === 429) {
       const retryAfter = parseRetryAfter(res.headers.get('retry-after'));
@@ -436,6 +443,18 @@ export class MempoolSource implements DataSource {
     return await this.http.json<Tx>(`${this.base}/tx/${encodeURIComponent(txid)}`);
   }
 
+  async getTxStatus(txid: string, signal?: AbortSignal): Promise<TxStatus> {
+    const response = await this.http.raw(`${this.base}/tx/${encodeURIComponent(txid)}/status`, {
+      cache: 'no-store', signal,
+    });
+    const status: TxStatus = await response.json();
+    if (typeof status?.confirmed !== 'boolean' ||
+        (status.confirmed && (!Number.isSafeInteger(status.block_height) || status.block_height! < 0))) {
+      throw new HttpError(0, 'Invalid transaction status');
+    }
+    return status;
+  }
+
   async getOutspends(txid: string): Promise<Outspend[]> {
     return await this.http.json<Outspend[]>(`${this.base}/tx/${encodeURIComponent(txid)}/outspends`);
   }
@@ -462,42 +481,43 @@ export class MempoolSource implements DataSource {
     }
   }
 
-  async getPriceNow(): Promise<number> {
+  async getPriceNow(currency = activeCurrency): Promise<number> {
+    const code = currency.toLowerCase();
     try {
-      const raw = await this.http.json<{ EUR?: number; USD?: number }>(`${this.base}/v1/prices`, 10_000);
-      const eur = Number(raw?.EUR);
-      if (Number.isFinite(eur) && eur > 0) {
+      const raw = await this.http.json<Partial<Record<Currency, number>>>(`${this.base}/v1/prices`, 10_000);
+      const price = Number(raw?.[currency]);
+      if (Number.isFinite(price) && price > 0) {
         this.lastPriceSource = 'mempool';
-        return eur;
+        return price;
       }
-      throw new HttpError(0, 'No EUR price');
+      throw new HttpError(0, `No ${currency} price`);
     } catch (err) {
       if (err instanceof RateLimitedError) throw err;
       // Named fallback: CoinGecko.
-      const raw = await this.http.json<{ bitcoin?: { eur?: number } }>(
-        `${this.coingeckoBase}/simple/price?ids=bitcoin&vs_currencies=eur`,
+      const raw = await this.http.json<{ bitcoin?: Record<string, number> }>(
+        `${this.coingeckoBase}/simple/price?ids=bitcoin&vs_currencies=${code}`,
         10_000,
       );
-      const eur = Number(raw?.bitcoin?.eur);
-      if (!Number.isFinite(eur) || eur <= 0) throw new HttpError(0, 'No price available');
+      const price = Number(raw?.bitcoin?.[code]);
+      if (!Number.isFinite(price) || price <= 0) throw new HttpError(0, 'No price available');
       this.lastPriceSource = 'coingecko';
-      return eur;
+      return price;
     }
   }
 
-  async getPriceAt(ts: number): Promise<number | null> {
+  async getPriceAt(ts: number, currency = activeCurrency): Promise<number | null> {
     const stamp = Math.max(0, Math.floor(ts));
     try {
       const raw = await this.http.json<{ prices?: Array<Array<number | string>> }>(
-        `${this.base}/v1/historical-price?currency=EUR&timestamp=${stamp}`,
+        `${this.base}/v1/historical-price?currency=${currency}&timestamp=${stamp}`,
         15_000,
       );
       const first = raw?.prices?.[0] as unknown;
-      let eur = 0;
-      if (Array.isArray(first)) eur = Number(first[1] ?? 0);
-      else if (first && typeof first === 'object') eur = Number((first as Record<string, unknown>).EUR ?? 0);
+      let price = 0;
+      if (Array.isArray(first)) price = Number(first[1] ?? 0);
+      else if (first && typeof first === 'object') price = Number((first as Record<string, unknown>)[currency] ?? 0);
       this.lastPriceSourceAt = 'mempool';
-      return Number.isFinite(eur) && eur > 0 ? eur : 0;
+      return Number.isFinite(price) && price > 0 ? price : 0;
     } catch (err) {
       if (err instanceof RateLimitedError) throw err;
       // Named fallback: CoinGecko daily history, only when mempool's lookup failed.
@@ -506,14 +526,14 @@ export class MempoolSource implements DataSource {
         const dd = String(d.getUTCDate()).padStart(2, '0');
         const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
         const yyyy = d.getUTCFullYear();
-        const raw = await this.http.json<{ market_data?: { current_price?: { eur?: number } } }>(
+        const raw = await this.http.json<{ market_data?: { current_price?: Record<string, number> } }>(
           `${this.coingeckoBase}/coins/bitcoin/history?date=${dd}-${mm}-${yyyy}&localization=false`,
           15_000,
         );
-        const eur = Number(raw?.market_data?.current_price?.eur ?? 0);
-        if (Number.isFinite(eur) && eur > 0) {
+        const price = Number(raw?.market_data?.current_price?.[currency.toLowerCase()] ?? 0);
+        if (Number.isFinite(price) && price > 0) {
           this.lastPriceSourceAt = 'coingecko';
-          return eur;
+          return price;
         }
         return 0;
       } catch {
@@ -583,8 +603,11 @@ export class MempoolSource implements DataSource {
     return { count: Number(raw?.count ?? 0), vsize: Number(raw?.vsize ?? 0) };
   }
 
-  async getFeesRecommended(): Promise<FeesRecommended> {
-    return await this.http.json<FeesRecommended>(`${this.base}/v1/fees/recommended`, 10_000);
+  async getFeesRecommended(signal?: AbortSignal): Promise<FeesRecommended> {
+    const response = await this.http.raw(`${this.base}/v1/fees/recommended`, {
+      headers: { Accept: 'application/json' }, cache: 'no-store', signal,
+    }, 10_000);
+    return response.json();
   }
 
   subscribeLive(cb: (ev: WsEvent) => void): () => void {
@@ -897,8 +920,8 @@ export class CachedSource implements DataSource {
     if (this.persist) {
       const stored = await idbGet<T>(key);
       if (stored != null) {
-        // Re-hydrate memory without changing expiry semantics (entries without expiry stay).
-        this.writeMemory(key, stored, NEVER);
+        // idbGet returns no expiry metadata. Promoting it to NEVER would
+        // freeze pending transactions (and other short-lived entries).
         return { hit: true, value: stored };
       }
     }
@@ -999,36 +1022,36 @@ export class CachedSource implements DataSource {
     return await this.inner.getRbfInfo(txid);
   }
 
-  async getPriceNow(): Promise<number> {
+  async getPriceNow(currency = activeCurrency): Promise<number> {
     interface PriceCache {
       price: number;
       source: PriceSource | null;
     }
-    const key = 'price:now';
+    const key = `price:now:${currency}`;
     const cached = await this.read<PriceCache>(key);
     if (cached.hit) {
       this.lastPriceSource = cached.value.source;
       return cached.value.price;
     }
-    const price = await this.inner.getPriceNow();
+    const price = await this.inner.getPriceNow(currency);
     this.lastPriceSource = this.inner.lastPriceSource;
     await this.write(key, { price, source: this.lastPriceSource }, MINUTE);
     return price;
   }
 
-  async getPriceAt(ts: number): Promise<number | null> {
+  async getPriceAt(ts: number, currency = activeCurrency): Promise<number | null> {
     interface PriceCache {
       price: number | null;
       source: PriceSource | null;
     }
     const hour = Math.floor(ts / 3600) * 3600;
-    const key = `price:h:${hour}`;
+    const key = `price:h:${currency}:${hour}`;
     const cached = await this.read<PriceCache>(key);
     if (cached.hit) {
       this.lastPriceSourceAt = cached.value.source;
       return cached.value.price;
     }
-    const price = await this.inner.getPriceAt(ts);
+    const price = await this.inner.getPriceAt(ts, currency);
     this.lastPriceSourceAt = this.inner.lastPriceSourceAt;
     await this.write(key, { price, source: this.lastPriceSourceAt }, NEVER);
     return price;

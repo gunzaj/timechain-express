@@ -3,8 +3,10 @@
   import { COPY, fillCopy } from '../lib/copy';
   import { BLOCK_CAPACITY_VB, type Units } from '../lib/config';
   import { classifyTx, nerdSentenceLine, type BlockCtx, type Classification } from '../lib/classify';
-  import { formatEuroNumber, formatDateLong, formatFullness, formatInt, formatRate } from '../lib/format';
+  import { formatFiat, formatDateLong, formatFullness, formatInt, formatRate } from '../lib/format';
   import { live } from '../lib/live';
+  import { OFFLINE } from '../lib/offlineCopy';
+  import { rememberBlock, rememberPreview, savedBlocks, savedPage, savedSummary } from '../lib/savedBlocks';
   import { oldMarketTierRate } from '../lib/market';
   import { isPhone } from '../lib/phone';
   import { resolvePrice, type PriceContext } from '../lib/price';
@@ -28,6 +30,7 @@
   const liveState = live.state;
 
   let block: Block | null = null;
+  let savedAt = 0;
   let loading = true;
   let error = '';
   let notFound = false;
@@ -54,8 +57,9 @@
   $: tokensSetting = $settings.tokens;
   $: typeName = (kind: string): string => TYPES_BY_ID[kind]?.name ?? COPY.types.unknown.name;
 
+  $: offline = !$exampleMode && $liveState.status === 'offline';
   $: if (height !== null) {
-    const k = `${height}|${$exampleMode}`;
+    const k = `${height}|${$exampleMode}|${offline}|${$settings.currency}`;
     if (k !== loadKey) {
       loadKey = k;
       void loadTruck();
@@ -73,6 +77,10 @@
     error = '';
     notFound = false;
     block = null;
+    savedAt = 0;
+    priceCtx = null;
+    loadingTxs = false;
+    loadingSummary = false;
     txs = [];
     classified = [];
     revealed = new Set();
@@ -84,12 +92,33 @@
     pageStart = 0;
     reclassKey = '';
     try {
+      const example = $exampleMode;
       const source = await getSource();
+      if (seq !== loadSeq || example !== $exampleMode) return;
       let found = $liveState.recentBlocks.find((b) => b.height === height) ?? null;
-      if (!found) {
-        const list = await source.getRecentBlocks(height);
+      if (!example && (offline || !navigator.onLine)) {
+        const saved = (await savedBlocks()).find((e) => e.block.height === height);
         if (seq !== loadSeq) return;
-        found = list.find((b) => b.height === height) ?? null;
+        found = saved?.block ?? found;
+        savedAt = saved?.savedAt ?? $liveState.lastUpdated;
+        if (!found) {
+          error = OFFLINE.missing;
+          loading = false;
+          return;
+        }
+      } else if (!found) {
+        try {
+          const list = await source.getRecentBlocks(height);
+          if (seq !== loadSeq) return;
+          found = list.find((b) => b.height === height) ?? null;
+        } catch (err) {
+          if (example) throw err;
+          const saved = (await savedBlocks()).find((e) => e.block.height === height);
+          if (seq !== loadSeq) return;
+          if (!saved) throw err;
+          found = saved.block;
+          savedAt = saved.savedAt;
+        }
       }
       if (!found) {
         notFound = true;
@@ -97,8 +126,12 @@
         return;
       }
       block = found;
-      priceCtx = await resolvePrice(source, found.timestamp, Date.now(), $liveState.price);
-      if (seq !== loadSeq) return;
+      if (!savedAt) {
+        if (!example) void rememberBlock(found, Date.now());
+        const price = await resolvePrice(source, found.timestamp, Date.now(), $liveState.price);
+        if (seq !== loadSeq) return;
+        priceCtx = price;
+      }
       loading = false;
       void loadSummary(found, seq);
       void loadPage(true, seq);
@@ -112,9 +145,9 @@
   async function loadSummary(b: Block, seq: number) {
     loadingSummary = true;
     try {
-      const source = await getSource();
-      const rows = await source.getBlockSummary(b.id);
+      const rows = savedAt ? await savedSummary(b.id) : await (await getSource()).getBlockSummary(b.id);
       if (seq !== loadSeq) return;
+      if (!savedAt && !$exampleMode) rememberPreview(b.id, 'summary', rows);
       summaryRows = rows;
       summaryCtx = summaryToCtx(rows);
     } catch {
@@ -131,9 +164,14 @@
     txError = '';
     const start = reset ? 0 : pageStart;
     try {
-      const source = await getSource();
-      const page = await source.getBlockTxs(block.id, start);
+      const page = savedAt ? await savedPage(block.id, start) : await (await getSource()).getBlockTxs(block.id, start);
       if (seq !== loadSeq) return;
+      if (!page) {
+        hasMore = false;
+        txError = OFFLINE.partial;
+        return;
+      }
+      if (reset && !savedAt && !$exampleMode) rememberPreview(block.id, 'page', page);
       const ctxBlock: BlockCtx = summaryCtx;
       const priceForRows = priceCtx?.price ?? null;
       const fresh = page.map((tx) => classifyTx(tx, { units, price: priceForRows, block: ctxBlock, now: Date.now() }));
@@ -148,7 +186,7 @@
         loadedCount = txs.length;
         pageStart = start + page.length;
       }
-      hasMore = page.length >= 25;
+      hasMore = page.length >= 25 && pageStart < block.tx_count;
     } catch {
       if (seq !== loadSeq) return;
       txError = COPY.truck.error;
@@ -158,8 +196,8 @@
   }
 
   // Re-classify when units, price or the truck fee list arrive after load.
-  $: if (block && priceCtx && !loading) {
-    const key = `${units}|${priceCtx.price ?? 'x'}|${summaryRows.length}`;
+  $: if (block && !loading) {
+    const key = `${units}|${priceCtx?.price ?? 'x'}|${summaryRows.length}`;
     if (key !== reclassKey) {
       reclassKey = key;
       if (txs.length > 0) {
@@ -178,7 +216,7 @@
   $: fullness = formatFullness(vsize / BLOCK_CAPACITY_VB);
   $: dateText = block ? formatDateLong(block.timestamp, 'UTC') : '';
   $: summaryText = block
-    ? fillCopy(old ? COPY.truck.summary : COPY.truck.summaryRecent, {
+    ? fillCopy(savedAt ? OFFLINE.summary : old ? COPY.truck.summary : COPY.truck.summaryRecent, {
         height: formatInt(block.height),
         date: dateText,
         count: formatInt(block.tx_count),
@@ -188,7 +226,7 @@
     : '';
   $: priceLine =
     priceCtx?.historical && priceCtx.price != null
-      ? fillCopy(COPY.truck.priceLine, { euro: formatEuroNumber(priceCtx.price), date: priceCtx.dateText })
+      ? fillCopy(COPY.truck.priceLine, { price: formatFiat(priceCtx.price), date: priceCtx.dateText })
       : '';
   $: noPriceLine = priceCtx?.noPrice ? fillCopy(COPY.truck.noPriceLine, { date: priceCtx.dateText }) : '';
 
@@ -221,11 +259,7 @@
     void loadPage(false);
   }
   function retry() {
-    loadKey = '';
-    if (height !== null) {
-      loadKey = `${height}|${$exampleMode}`;
-      void loadTruck();
-    }
+    void loadTruck();
   }
 
   onDestroy(() => {
@@ -250,7 +284,7 @@
     </div>
   {:else if error}
     <div class="state-panel">
-      <h2>{COPY.truck.error}</h2>
+      <h2>{error}</h2>
       <button class="btn" type="button" on:click={retry}>{COPY.common.retry}</button>
     </div>
   {:else if notFound || !block}
@@ -265,6 +299,9 @@
     <div class="stack">
       <div class="truck-page-head" style="margin-bottom:0">
         <h1>{fillCopy(COPY.truck.title, { height: formatInt(block.height) })}</h1>
+        {#if savedAt}
+          <p role="status">{fillCopy(OFFLINE.snapshot, { date: new Date(savedAt).toLocaleString() })}</p>
+        {/if}
         <p class="truck-summary">{summaryText}</p>
         {#if priceLine}
           <p class="price-note">{priceLine} {COPY.truck.priceLineNoHour}</p>
@@ -315,12 +352,14 @@
         </div>
       </section>
 
+      {#if !savedAt}
       <section class="card" aria-labelledby="truck-legend-title">
         <div class="card-head">
           <h2 id="truck-legend-title" style="font-size:21px">{COPY.depot.colourLegendTitle}</h2>
         </div>
         <Legend marketM={M} {old} {nerd} price={old ? priceCtx?.price ?? null : $liveState.price} />
       </section>
+      {/if}
 
       <section class="card">
         <h2 style="font-size:20px">{COPY.depot.sentenceColoursTitle}</h2>
@@ -363,7 +402,7 @@
           </div>
         {/if}
 
-        {#if txs.length === 0 && !loadingTxs}
+        {#if txs.length === 0 && !loadingTxs && !txError}
           <p class="hint">{COPY.truck.noParcels}</p>
         {:else}
           <div class="parcel-list">

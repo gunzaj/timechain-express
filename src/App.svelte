@@ -1,12 +1,14 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import { COPY, fillCopy } from './lib/copy';
-  import { formatEuro } from './lib/format';
+  import { formatFiat } from './lib/format';
   import { live } from './lib/live';
   import { isPhone } from './lib/phone';
   import { route } from './lib/router';
   import { installGestureUnlock } from './lib/sound';
   import { exampleMode, gateInfo, settings, watchGate } from './lib/store';
+  import { applyTheme } from './lib/theme';
+  import { tracking } from './lib/tracking';
   import type { Route } from './lib/router';
 
   import ExampleBanner from './components/ExampleBanner.svelte';
@@ -16,14 +18,26 @@
   import SettingsPopover from './components/SettingsPopover.svelte';
   import Toast from './components/Toast.svelte';
 
-  import About from './screens/About.svelte';
-  import Convoy from './screens/Convoy.svelte';
   import Depot from './screens/Depot.svelte';
-  import Find from './screens/Find.svelte';
-  import Parcel from './screens/Parcel.svelte';
-  import Story from './screens/Story.svelte';
-  import Truck from './screens/Truck.svelte';
-  import Types from './screens/Types.svelte';
+
+  async function loadScreen(target: Exclude<Route, { name: 'depot' | 'notfound' }>) {
+    switch (target.name) {
+      case 'truck':
+        return { ...target, component: (await import('./screens/Truck.svelte')).default };
+      case 'tx':
+        return { ...target, component: (await import('./screens/Parcel.svelte')).default };
+      case 'find':
+        return { ...target, component: (await import('./screens/Find.svelte')).default };
+      case 'convoy':
+        return { ...target, component: (await import('./screens/Convoy.svelte')).default };
+      case 'types':
+        return { ...target, component: (await import('./screens/Types.svelte')).default };
+      case 'story':
+        return { ...target, component: (await import('./screens/Story.svelte')).default };
+      case 'about':
+        return { ...target, component: (await import('./screens/About.svelte')).default };
+    }
+  }
 
   const liveState = live.state;
 
@@ -31,6 +45,8 @@
   let uninstallGesture: (() => void) | null = null;
   let unwatchGate: (() => void) | null = null;
   let lastRouteName = '';
+
+  $: applyTheme($settings.theme);
 
   $: if ($route && $route.name !== lastRouteName) {
     lastRouteName = $route.name;
@@ -51,22 +67,17 @@
         : COPY.header.liveOffline;
   $: liveAria = fillCopy(COPY.header.liveAria, { state: liveLabel.toLowerCase() });
 
-  $: isActive = (name: string): boolean => {
-    if (name === 'story') return $route.name === 'story';
-    if (name === 'depot') return $route.name === 'depot';
-    return $route.name === name;
-  };
-
-  // A stable identity for the current screen so the route wrapper fades in
-  // only on real navigation, never on live data updates.
-  $: routeKey =
-    $route.name === 'truck'
-      ? `truck:${$route.raw}`
-      : $route.name === 'tx'
-        ? `tx:${$route.txid}`
-        : $route.name === 'find'
-          ? `find:${$route.query.ts ?? ''}:${$route.query.tz ?? ''}:${$route.query.name ?? ''}`
-          : $route.name;
+  // Keep the initial page focus and only reset it when the keyed view changes.
+  $: routeKey = JSON.stringify($route);
+  let initialView = true;
+  function focusRoute(view: HTMLElement) {
+    if (initialView) {
+      initialView = false;
+      return;
+    }
+    view.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
 
   const desktopNav: Array<{ name: string; label: string; key: string }> = [
     { name: 'depot', label: COPY.nav.depot, key: 'depot' },
@@ -90,6 +101,8 @@
     unwatchGate = watchGate();
     live.init();
     if (lastRouteName && $route.name !== lastRouteName) live.setRoute($route.name);
+    // Keep a shared watcher alive for pinned parcels across route changes.
+    return tracking.subscribe(() => {});
   });
 
   onDestroy(() => {
@@ -116,7 +129,12 @@
     {#if !$isPhone}
       <nav class="desktop-nav" aria-label={COPY.common.mainNav}>
         {#each desktopNav as item (item.name)}
-          <a class="nav-link" class:active={isActive(item.name)} href={`#/${item.name === 'depot' ? '' : item.name}`}>
+          <a
+            class="nav-link"
+            class:active={$route.name === item.name}
+            aria-current={$route.name === item.name ? 'page' : undefined}
+            href={`#/${item.name === 'depot' ? '' : item.name}`}
+          >
             {item.label}
           </a>
         {/each}
@@ -127,11 +145,11 @@
       {#if $liveState.price != null && !$liveState.exampleMode}
         <span class="price-chip" title={$liveState.priceSource === 'coingecko' ? COPY.footer.priceFromCoingecko : undefined}>
           {#key $liveState.price}
-            <span class="num-tick">{fillCopy(COPY.header.priceChip, { euro: formatEuro($liveState.price) })}</span>
+            <span class="num-tick">{fillCopy(COPY.header.priceChip, { price: formatFiat($liveState.price) })}</span>
           {/key}
         </span>
       {/if}
-      <span class="live-wrap" title={liveAria} aria-label={liveAria}>
+      <span class="live-wrap" role="status" title={liveAria} aria-label={liveAria}>
         <span class="live-dot {liveDotClass}" aria-hidden="true"></span>
         <span class="live-text">{liveLabel}</span>
       </span>
@@ -158,29 +176,36 @@
 
 <main class="site-main" id="main">
   {#key routeKey}
-    <div class="route-view">
+    <div class="route-view" tabindex="-1" use:focusRoute>
       {#if $route.name === 'depot'}
         <Depot />
-      {:else if $route.name === 'convoy'}
-        <Convoy />
-      {:else if $route.name === 'truck'}
-        <Truck height={$route.height} />
-      {:else if $route.name === 'tx'}
-        <Parcel txid={$route.txid} />
-      {:else if $route.name === 'find'}
-        <Find query={$route.query} />
-      {:else if $route.name === 'types'}
-        <Types />
-      {:else if $route.name === 'story'}
-        <Story />
-      {:else if $route.name === 'about'}
-        <About />
-      {:else}
+      {:else if $route.name === 'notfound'}
         <div class="state-panel">
           <h2>{COPY.notFound.title}</h2>
           <p>{COPY.notFound.body}</p>
           <a class="btn" href="#/">{COPY.common.backHome}</a>
         </div>
+      {:else}
+        {#await loadScreen($route)}
+          <div class="state-panel" role="status">{COPY.common.loading}</div>
+        {:then screen}
+          {#if screen.name === 'truck'}
+            <svelte:component this={screen.component} height={screen.height} />
+          {:else if screen.name === 'tx'}
+            <svelte:component this={screen.component} txid={screen.txid} />
+          {:else if screen.name === 'find'}
+            <svelte:component this={screen.component} query={screen.query} />
+          {:else}
+            <svelte:component this={screen.component} />
+          {/if}
+        {:catch}
+          <div class="state-panel" role="alert">
+            <h2>{COPY.common.errorTitle}</h2>
+            <p>{COPY.common.errorBody}</p>
+            <button class="btn" type="button" on:click={() => window.location.reload()}>{COPY.common.retry}</button>
+            <a class="btn" href="#/">{COPY.common.backHome}</a>
+          </div>
+        {/await}
       {/if}
     </div>
   {/key}
@@ -191,7 +216,13 @@
 {#if $isPhone}
   <nav class="bottom-tabs" aria-label={COPY.common.mainNav}>
     {#each phoneTabs as tab (tab.name)}
-      <a class="tab" class:active={isActive(tab.name)} href={`#/${tab.name === 'depot' ? '' : tab.name}`} on:click={() => window.scrollTo({ top: 0 })}>
+      <a
+        class="tab"
+        class:active={$route.name === tab.name}
+        aria-current={$route.name === tab.name ? 'page' : undefined}
+        href={`#/${tab.name === 'depot' ? '' : tab.name}`}
+        on:click={() => { if ($route.name === tab.name) window.scrollTo({ top: 0 }); }}
+      >
         <span class="tab-icon" aria-hidden="true"><Icon name={tab.icon} size={20} /></span>
         <span>{tab.label}</span>
       </a>

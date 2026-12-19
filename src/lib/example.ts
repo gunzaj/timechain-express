@@ -12,6 +12,7 @@ import type {
 } from './types';
 import type { DataSource } from './data';
 import { NotFoundError, type PriceSource, type WsEvent } from './data';
+import { examplePrice } from './currency';
 import type { BlockAtOrBefore } from './find';
 
 export interface Fixtures {
@@ -21,8 +22,6 @@ export interface Fixtures {
   exampleSummary: Array<BlockSummaryRow & { position?: number }>;
   exampleSummaryTotal: number;
 }
-
-export const EXAMPLE_PRICE = 90000;
 
 let fixturesPromise: Promise<Fixtures> | null = null;
 
@@ -186,13 +185,13 @@ export class ExampleSource implements DataSource {
   }
 
   async getPriceNow(): Promise<number> {
-    return EXAMPLE_PRICE;
+    return examplePrice();
   }
 
   async getPriceAt(ts: number): Promise<number | null> {
     // Before about 2013 there is no price on record, same as the live source.
     if (ts < 1_350_000_000) return 0;
-    return EXAMPLE_PRICE;
+    return examplePrice();
   }
 
   async getDifficultyAdjustment(): Promise<DifficultyAdjustment> {

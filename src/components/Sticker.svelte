@@ -27,7 +27,7 @@
     color: var(--ink);
     border: 1.5px solid var(--ink);
     flex-shrink: 0;
-    box-shadow: 0 1px 0 rgba(30, 42, 58, 0.14);
+    box-shadow: 0 1px 0 rgba(var(--rgb-ink), 0.14);
     line-height: 0;
   }
 </style>

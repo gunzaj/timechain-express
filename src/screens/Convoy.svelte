@@ -126,3 +126,89 @@
     </div>
   {/if}
 </div>
+
+<style>
+  .convoy-strip {
+    background: var(--card-tint);
+    box-shadow: var(--shadow-sm);
+  }
+  .convoy-links {
+    gap: 4px 14px;
+  }
+  .convoy-links [aria-hidden] {
+    display: none;
+  }
+  .convoy-links a {
+    padding-block: 6px;
+  }
+  .halving-line span {
+    flex: 1 1 12rem;
+  }
+
+  .convoy-row {
+    --rail: clamp(20px, 4vw, 40px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 0 0 16px var(--rail);
+    overflow: visible;
+    background: linear-gradient(var(--line-strong), var(--line-strong))
+      8px 36px / 2px calc(100% - 36px) no-repeat;
+  }
+  .convoy-row > :global(.truck-card) {
+    position: relative;
+    box-shadow: var(--shadow-xs);
+  }
+  .convoy-row > :global(.truck-card)::before {
+    content: '';
+    position: absolute;
+    top: 29px;
+    left: calc(2px - var(--rail));
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid var(--kraft-edge);
+    background: var(--card);
+    box-shadow: 0 0 0 4px var(--paper);
+  }
+  .convoy-row > :global(.truck-card:first-child) {
+    border-color: var(--kraft-edge);
+    background: linear-gradient(115deg, var(--card-hi), var(--paper-warm-2));
+  }
+  .convoy-row > :global(.truck-card:first-child)::before {
+    background: var(--green);
+    border-color: var(--green);
+  }
+  .convoy-row > :global(.truck-card:is(:hover, :focus-visible)) {
+    border-color: var(--kraft-edge);
+    box-shadow: var(--shadow-sm);
+  }
+  .convoy-row :global(.truck-card-lines) {
+    font-variant-numeric: tabular-nums;
+  }
+  @media (min-width: 760px) {
+    .convoy-row > :global(.truck-card) {
+      display: grid;
+      grid-template-columns: minmax(220px, 1fr) 2fr;
+      align-items: center;
+      gap: 8px 20px;
+    }
+    .convoy-row :global(.truck-card-lines) {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 3px 14px;
+      border-left: 1px dashed var(--line-strong);
+      padding-left: 20px;
+    }
+    .convoy-row :global(.truck-card-lines li) {
+      padding-left: 0;
+    }
+    .convoy-row :global(.truck-card-lines li)::before {
+      display: none;
+    }
+    .convoy-row :global(.truck-card-bar) {
+      grid-column: 1 / -1;
+      height: 6px;
+    }
+  }
+</style>

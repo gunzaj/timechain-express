@@ -2,9 +2,22 @@
   import { onDestroy, onMount } from 'svelte';
   import { COPY } from '../lib/copy';
   import { settings, updateSetting } from '../lib/store';
+  import { CURRENCIES, SYMBOLS, type Theme } from '../lib/config';
+  import { formatFiat } from '../lib/format';
+  import { live } from '../lib/live';
   import Icon from './Icon.svelte';
 
   export let onclose: () => void;
+  const liveState = live.state;
+
+  const themeChoices: Array<{ id: Theme; label: string }> = [
+    { id: 'paper', label: COPY.settings.themePaper },
+    { id: 'mint', label: COPY.settings.themeMint },
+    { id: 'sky', label: COPY.settings.themeSky },
+    { id: 'peach', label: COPY.settings.themePeach },
+    { id: 'lilac', label: COPY.settings.themeLilac },
+    { id: 'midnight', label: COPY.settings.themeMidnight },
+  ];
 
   let panelEl: HTMLDivElement | null = null;
   let previousFocus: HTMLElement | null = null;
@@ -73,6 +86,43 @@
 
   <div class="settings-body">
     <div class="settings-row">
+      <span class="settings-label">
+        <Icon name="coin" size={16} /> {COPY.settings.currencyLabel}
+        {#if $liveState.price != null && !$liveState.exampleMode}
+          <strong aria-live="polite">{formatFiat($liveState.price)}</strong>
+        {/if}
+      </span>
+      <div class="segmented" role="group" aria-label={COPY.settings.currencyLabel}>
+        {#each CURRENCIES as code}
+          <button type="button" aria-pressed={$settings.currency === code}
+            on:click={() => updateSetting('currency', code)}>
+            {SYMBOLS[code]} {code}
+          </button>
+        {/each}
+      </div>
+      <p class="hint">{COPY.settings.currencyNote}</p>
+    </div>
+
+    <div class="settings-row">
+      <span class="settings-label"><Icon name="palette" size={16} /> {COPY.settings.themeLabel}</span>
+      <div class="segmented theme-segmented" role="group" aria-label={COPY.settings.themeLabel}>
+        {#each themeChoices as t (t.id)}
+          <button
+            type="button"
+            class="theme-choice"
+            data-theme-choice={t.id}
+            aria-pressed={$settings.theme === t.id}
+            on:click={() => updateSetting('theme', t.id)}
+          >
+            <span class="theme-dot" aria-hidden="true"></span>
+            <span class="theme-name">{t.label}</span>
+          </button>
+        {/each}
+      </div>
+      <p class="hint">{COPY.settings.themeHint}</p>
+    </div>
+
+    <div class="settings-row">
       <span class="settings-label"><Icon name="reward" size={16} /> {COPY.settings.modeLabel}</span>
       <div class="segmented" role="group" aria-label={COPY.settings.modeLabel}>
         <button type="button" aria-pressed={!$settings.nerd} on:click={() => updateSetting('nerd', false)}>
@@ -83,6 +133,19 @@
         </button>
       </div>
       <p class="hint">{COPY.settings.modeHint}</p>
+    </div>
+
+    <div class="settings-row">
+      <span class="settings-label"><Icon name="story" size={16} /> {COPY.settings.learnLabel}</span>
+      <div class="segmented" role="group" aria-label={COPY.settings.learnLabel}>
+        <button type="button" aria-pressed={$settings.learn} on:click={() => updateSetting('learn', true)}>
+          {COPY.settings.learnShow}
+        </button>
+        <button type="button" aria-pressed={!$settings.learn} on:click={() => updateSetting('learn', false)}>
+          {COPY.settings.learnHide}
+        </button>
+      </div>
+      <p class="hint">{COPY.settings.learnHint}</p>
     </div>
 
     <div class="settings-row">
