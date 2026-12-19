@@ -219,7 +219,9 @@
       });
   }
   $: stats = result ? snapshot(result.winner, result.tipHeight) : null;
+  $: theme = $settings.theme;
   $: if (canvasEl && result) {
+    theme;
     try {
       drawCard(canvasEl, {
         name: resultName,

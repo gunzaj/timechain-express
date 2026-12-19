@@ -66,6 +66,7 @@
   $: M = $currentMarket;
   $: price = $liveState.price;
   $: projected = $liveState.projected;
+  $: offlineDepot = $liveState.status === 'offline' && !$liveState.exampleMode;
 
   // Example mode: attach real type stickers to the forecast parcels.
   $: if ($liveState.exampleMode && kinds.size === 0) void loadExampleKinds();
@@ -353,36 +354,34 @@
                 />
               </div>
             </div>
-            {#if !$isPhone}
-              <div class="inspect-bar" class:active={inspected !== null} aria-live="polite">
-                {#if inspected?.hatch}
-                  <span class="inspect-dot pile"></span>
-                  <span class="inspect-text">
-                    {fillCopy(COPY.depot.inspectPile, {
-                      count: formatInt(inspected.restCount ?? 0),
-                      pct: inspected.pctText,
-                    })}
-                  </span>
-                {:else if inspected?.txid && inspected.tier}
-                  <span class={`inspect-dot ${inspected.tier}`}></span>
-                  <span class="inspect-text">
-                    {fillCopy(COPY.depot.inspectParcel, {
-                      tier: COPY.depot.tierNames[inspected.tier],
-                      pct: inspected.pctText,
-                      rate: formatRate(inspected.rate ?? 0),
-                    })}
-                  </span>
-                  <code class="inspect-id">{shortId(inspected.txid, 6, 4)}</code>
-                {:else}
-                  <span class="inspect-prompt">{COPY.depot.inspectPrompt}</span>
-                {/if}
-              </div>
-            {/if}
+            <div class="inspect-bar" class:active={inspected !== null} aria-live="polite">
+              {#if inspected?.hatch}
+                <span class="inspect-dot pile"></span>
+                <span class="inspect-text">
+                  {fillCopy(COPY.depot.inspectPile, {
+                    count: formatInt(inspected.restCount ?? 0),
+                    pct: inspected.pctText,
+                  })}
+                </span>
+              {:else if inspected?.txid && inspected.tier}
+                <span class={`inspect-dot ${inspected.tier}`}></span>
+                <span class="inspect-text">
+                  {fillCopy(COPY.depot.inspectParcel, {
+                    tier: COPY.depot.tierNames[inspected.tier],
+                    pct: inspected.pctText,
+                    rate: formatRate(inspected.rate ?? 0),
+                  })}
+                </span>
+                <code class="inspect-id">{shortId(inspected.txid, 6, 4)}</code>
+              {:else}
+                <span class="inspect-prompt">{COPY.depot.inspectPrompt}</span>
+              {/if}
+            </div>
             <div class="dispatch-footer">
               <p>{recentSample ? COPY.depot.sample : COPY.depot.guide}</p>
             </div>
           {:else if $liveState.loaded}
-            <p class="hint">{COPY.depot.emptyQueue}</p>
+            <p class="hint">{offlineDepot ? COPY.depot.offlineQueue : COPY.depot.emptyQueue}</p>
           {:else}
             <div class="loading-inline"><span class="spinner"></span> {COPY.common.loading}</div>
           {/if}
@@ -392,7 +391,7 @@
             {#if !$liveState.loaded && !sortedKnown.length}
               <div class="loading-inline"><span class="spinner"></span> {COPY.common.loading}</div>
             {:else if sortedKnown.length === 0}
-              <p class="hint">{COPY.depot.emptyQueue}</p>
+              <p class="hint">{offlineDepot ? COPY.depot.offlineQueue : COPY.depot.emptyQueue}</p>
             {:else}
               <div class="parcel-list">
                 {#each sortedKnown.slice(0, 30) as p (p.txid)}
@@ -432,7 +431,7 @@
             {/each}
           </div>
         {:else if $liveState.loaded}
-          <p class="hint">{COPY.depot.emptyQueue}</p>
+          <p class="hint">{offlineDepot ? COPY.depot.offlineQueue : COPY.depot.emptyQueue}</p>
         {:else}
           <div class="loading-inline"><span class="spinner"></span> {COPY.common.loading}</div>
         {/if}
@@ -465,7 +464,7 @@
             <p class="queue-more">{fillCopy(COPY.depot.queueMore, { count: moreTrucks })}</p>
           {/if}
         {:else if $liveState.loaded}
-          <p class="hint">{COPY.depot.emptyQueue}</p>
+          <p class="hint">{offlineDepot ? COPY.depot.offlineQueue : COPY.depot.emptyQueue}</p>
         {:else}
           <div class="loading-inline"><span class="spinner"></span> {COPY.common.loading}</div>
         {/if}

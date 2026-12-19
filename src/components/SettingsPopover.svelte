@@ -189,5 +189,7 @@
       </div>
       <p class="hint">{COPY.settings.soundHint}</p>
     </div>
+
+    <a class="settings-about" href="#/about" on:click={onclose}>{COPY.settings.aboutLink}</a>
   </div>
 </div>

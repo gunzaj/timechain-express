@@ -32,7 +32,7 @@ export interface IdbEntry<T> {
   expiresAt: number; // 0 means never expires
 }
 
-export async function idbGet<T>(key: string): Promise<T | null> {
+export async function idbGetEntry<T>(key: string): Promise<IdbEntry<T> | null> {
   const db = await openDb();
   if (!db) return null;
   return new Promise((resolve) => {
@@ -46,13 +46,18 @@ export async function idbGet<T>(key: string): Promise<T | null> {
           void idbDelete(key);
           return resolve(null);
         }
-        resolve(entry.value);
+        resolve(entry);
       };
       req.onerror = () => resolve(null);
     } catch {
       resolve(null);
     }
   });
+}
+
+export async function idbGet<T>(key: string): Promise<T | null> {
+  const entry = await idbGetEntry<T>(key);
+  return entry ? entry.value : null;
 }
 
 export async function idbSet<T>(key: string, value: T, expiresAt: number): Promise<void> {

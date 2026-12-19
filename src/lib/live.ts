@@ -854,9 +854,12 @@ export class LiveEngine {
     if (!saved.length) return this.enterExampleMode();
     // A viewed height is not the chain tip. Keep polling without inventing
     // confirmations or mixing live block records with example fixtures.
+    const recentBlocks = saved
+      .map((entry) => entry.block)
+      .sort((a, b) => b.height - a.height);
     this.state.update((s) => ({
       ...s, status: 'offline', loaded: true, lastUpdated: saved[0].savedAt,
-      price: null, priceSource: null, difficulty: null,
+      recentBlocks, price: null, priceSource: null, difficulty: null,
     }));
   }
 

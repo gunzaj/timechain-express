@@ -19,9 +19,11 @@ export interface CardInput {
   priceEur: number | null;
 }
 
-const COLORS = {
+const DEFAULT_COLORS = {
   paper: '#FBF7EF',
   card: '#FFFDF8',
+  cardHi: '#FFFEFB',
+  cardLo: '#FEFBF4',
   ink: '#1E2A3A',
   soft: '#4F5B69',
   line: '#DCCFB8',
@@ -36,6 +38,26 @@ const COLORS = {
   glass: '#CBE7F5',
   tire: '#26313F',
 };
+
+const COLORS = { ...DEFAULT_COLORS };
+
+function token(css: CSSStyleDeclaration, name: string, fallback: string): string {
+  const value = css.getPropertyValue(name).trim();
+  return value || fallback;
+}
+
+function syncPaletteFromTheme(): void {
+  Object.assign(COLORS, DEFAULT_COLORS);
+  if (typeof document === 'undefined') return;
+  const css = getComputedStyle(document.documentElement);
+  COLORS.paper = token(css, '--paper', DEFAULT_COLORS.paper);
+  COLORS.card = token(css, '--card', DEFAULT_COLORS.card);
+  COLORS.cardHi = token(css, '--card-hi', DEFAULT_COLORS.cardHi);
+  COLORS.cardLo = token(css, '--card-lo', DEFAULT_COLORS.cardLo);
+  COLORS.ink = token(css, '--ink', DEFAULT_COLORS.ink);
+  COLORS.soft = token(css, '--ink-soft', DEFAULT_COLORS.soft);
+  COLORS.line = token(css, '--line', DEFAULT_COLORS.line);
+}
 
 const FONT_HEAD = '"Bricolage Grotesque", "Trebuchet MS", sans-serif';
 const FONT_BODY = '"Figtree", "Helvetica Neue", Arial, sans-serif';
@@ -438,6 +460,7 @@ export function drawCard(canvas: HTMLCanvasElement, input: CardInput): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error(TIME.drawError);
 
+  syncPaletteFromTheme();
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'center';
 
@@ -457,9 +480,9 @@ export function drawCard(canvas: HTMLCanvasElement, input: CardInput): void {
 
   // card body with a soft paper gradient
   const bodyGrad = ctx.createLinearGradient(0, 26, 0, CARD_H - 26);
-  bodyGrad.addColorStop(0, '#FFFEFB');
+  bodyGrad.addColorStop(0, COLORS.cardHi);
   bodyGrad.addColorStop(0.5, COLORS.card);
-  bodyGrad.addColorStop(1, '#FEFBF4');
+  bodyGrad.addColorStop(1, COLORS.cardLo);
   roundedRect(ctx, 26, 26, CARD_W - 52, CARD_H - 52, 26);
   ctx.fillStyle = bodyGrad;
   ctx.fill();
@@ -482,7 +505,7 @@ export function drawCard(canvas: HTMLCanvasElement, input: CardInput): void {
 
   // frame border + inner hairline
   roundedRect(ctx, 26, 26, CARD_W - 52, CARD_H - 52, 26);
-  ctx.strokeStyle = '#D8C8AB';
+  ctx.strokeStyle = COLORS.line;
   ctx.lineWidth = 3;
   ctx.stroke();
   roundedRect(ctx, 40, 40, CARD_W - 80, CARD_H - 80, 18);
@@ -500,7 +523,7 @@ export function drawCard(canvas: HTMLCanvasElement, input: CardInput): void {
   ctx.fillText(TIME.tagline, 450, 130);
 
   // dashed divider with ticket notches at both edges
-  ctx.strokeStyle = '#CDBB9C';
+  ctx.strokeStyle = COLORS.line;
   ctx.lineWidth = 2.5;
   ctx.setLineDash([10, 9]);
   ctx.beginPath();
@@ -586,7 +609,7 @@ export function drawCard(canvas: HTMLCanvasElement, input: CardInput): void {
   drawWrapped(ctx, COPY.find.cardCaveat, 450, 1052, 700, 28, 'center');
 
   // tiny receipt footer
-  ctx.strokeStyle = '#CDBB9C';
+  ctx.strokeStyle = COLORS.line;
   ctx.lineWidth = 2;
   ctx.setLineDash([8, 8]);
   ctx.beginPath();

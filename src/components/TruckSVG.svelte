@@ -440,12 +440,22 @@
   <!-- parcels -->
   {#each built as r, i (r.parcel ? r.parcel.txid : `hatch-${i}`)}
     {#if r.hatch}
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex a11y_no_noninteractive_element_interactions -->
       <g
         class="hatch-pile"
-        role="img"
+        role={interactive ? 'button' : 'img'}
+        tabindex={interactive ? 0 : undefined}
         aria-label={hatchAria(r.restCount ?? 0, r.pctText ?? '')}
         on:mouseenter={() => emitInspect({ hatch: true, restCount: r.restCount ?? 0, pctText: r.pctText ?? '' })}
         on:mouseleave={() => emitInspect(null)}
+        on:focus={() => emitInspect({ hatch: true, restCount: r.restCount ?? 0, pctText: r.pctText ?? '' })}
+        on:blur={() => emitInspect(null)}
+        on:keydown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            emitInspect({ hatch: true, restCount: r.restCount ?? 0, pctText: r.pctText ?? '' });
+          }
+        }}
       >
         <title>{hatchTitle(r.restCount ?? 0, r.pctText ?? '')}</title>
         <rect

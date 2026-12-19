@@ -159,7 +159,7 @@
         units,
         price: priceCtx.price,
         block: blockCtx,
-        now: Date.now(),
+        now: Math.floor(Date.now() / 1000),
       });
       loading = false;
       if (!$exampleMode) focusedParcel.set({ id: txid, status: fetched.status });
@@ -225,7 +225,7 @@
         units,
         price: priceCtx.price,
         block: blockCtx,
-        now: Date.now(),
+        now: Math.floor(Date.now() / 1000),
       });
     }
   }

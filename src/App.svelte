@@ -158,6 +158,8 @@
   <title>{pageTitle}</title>
 </svelte:head>
 
+<a class="skip-link" href="#main">{COPY.common.skipToContent}</a>
+
 <header class="site-header">
   <div class="header-inner">
     <a class="brand" href="#/">
@@ -216,7 +218,7 @@
   <ExampleBanner />
 {/if}
 
-<main class="site-main" id="main">
+<main class="site-main" id="main" tabindex="-1">
   {#key routeKey}
     <div class="route-view" tabindex="-1" use:focusRoute>
       {#if $route.name === 'depot'}

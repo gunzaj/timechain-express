@@ -134,6 +134,44 @@ async function asyncChecks() {
   check('future error, no data call', 'error' in future && future.error === 'future' && called === 0, JSON.stringify(future));
 
   check('parseApiTimestamp handles ISO strings', parseApiTimestamp('2024-04-20T00:09:27Z') === 1713571767);
+
+  // Window fetch misses the floor height; a follow-up fetch at the floor fills the real record.
+  const floorTs = 1_700_000_000 + 12 * 600 + 30;
+  const sparse = {
+    async getTip() {
+      return { height: 129, hash: 'hash-129', timestamp: 1_700_000_000 + 29 * 600 };
+    },
+    async blockAtOrBefore() {
+      return { height: 112, hash: 'hash-112', timestamp: 1_700_000_000 + 12 * 600 };
+    },
+    async getRecentBlocks(endHeight?: number) {
+      if (endHeight === 115) {
+        return [115, 114, 113].map((height) => ({
+          id: `hash-${height}`,
+          height,
+          timestamp: 1_700_000_000 + (height - 100) * 600,
+          tx_count: 4,
+          extras: { medianFee: 2 },
+        }));
+      }
+      const end = endHeight ?? 129;
+      return [end, end - 1, end - 2]
+        .filter((height) => height >= 100)
+        .map((height) => ({
+          id: `hash-${height}`,
+          height,
+          timestamp: 1_700_000_000 + (height - 100) * 600,
+          tx_count: 7,
+          extras: { medianFee: 3 },
+        }));
+    },
+  } as unknown as FindDataSource;
+  const filled = await findBlockForTs(floorTs, sparse);
+  check(
+    'missing floor window is refilled with a real block record',
+    'winner' in filled && filled.winner.tx_count > 0 && filled.winner.height === 112,
+    JSON.stringify(filled),
+  );
 }
 
 asyncChecks()

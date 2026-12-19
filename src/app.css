@@ -860,6 +860,25 @@ pre,
 /* Header                                                              */
 /* ------------------------------------------------------------------ */
 
+.skip-link {
+  position: absolute;
+  left: 12px;
+  top: 8px;
+  z-index: 80;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 800;
+  text-decoration: none;
+  transform: translateY(-160%);
+}
+.skip-link:focus {
+  transform: none;
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
 .site-header {
   position: sticky;
   top: 0;
@@ -1599,6 +1618,16 @@ pre,
 }
 .truck-svg .parcel-link:focus-visible {
   outline: none;
+}
+.truck-svg .hatch-pile {
+  cursor: pointer;
+}
+.truck-svg .hatch-pile:focus-visible {
+  outline: none;
+}
+.truck-svg .hatch-pile:focus-visible rect:first-of-type {
+  stroke: #1f5fd1;
+  stroke-width: 2.6;
 }
 .truck-svg .parcel-link:focus-visible .parcel-rect {
   stroke: #1f5fd1;
@@ -4376,6 +4405,14 @@ a.neighbour:hover {
 .settings-row .hint {
   margin-top: 7px;
 }
+.settings-about {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  margin-top: 8px;
+  font-weight: 800;
+  color: var(--link);
+}
 .settings-saved {
   border-top: 1px solid var(--line);
   padding-top: 10px;
@@ -4908,9 +4945,10 @@ a.neighbour:hover {
 /* Phone layout: 640 px and below                                      */
 /* ------------------------------------------------------------------ */
 
-@media (max-width: 1319px) {
+@media (max-width: 1319px) and (min-width: 641px) {
   .price-chip {
-    display: none;
+    padding: 4px 8px;
+    font-size: 12.5px;
   }
 }
 
@@ -4945,11 +4983,24 @@ a.neighbour:hover {
 }
 
 @media (max-width: 640px) {
+  .price-chip {
+    display: none;
+  }
   .price-section { scroll-margin-top: 72px; }
   .depot-stage > .loading-inline {
     aspect-ratio: 360 / 640;
     width: min(100%, 340px);
+    max-height: min(48vh, 420px);
     align-self: center;
+  }
+  .truck-scene.vertical {
+    max-height: min(48vh, 420px);
+  }
+  .truck-scene.vertical .truck-svg {
+    width: auto;
+    max-width: 100%;
+    height: min(48vh, 420px);
+    margin: 0 auto;
   }
   .dispatch-footer .btn { width: 100%; }
   .depot-stage .stage-title-row { gap: 8px; }
@@ -4996,7 +5047,8 @@ a.neighbour:hover {
     background: transparent;
   }
   .live-text {
-    display: none;
+    font-size: 12px;
+    font-weight: 800;
   }
   .icon-btn {
     padding: 0;

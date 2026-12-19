@@ -189,6 +189,12 @@ export async function findBlockForTs(
     if (b.height >= minH && b.height <= maxH) window.set(b.height, b);
   }
   if (!window.has(floor.height)) {
+    const around = await source.getRecentBlocks(floor.height);
+    for (const b of around) {
+      if (b.height >= minH && b.height <= maxH) window.set(b.height, b);
+    }
+  }
+  if (!window.has(floor.height)) {
     window.set(floor.height, {
       id: floor.hash,
       height: floor.height,
@@ -200,13 +206,18 @@ export async function findBlockForTs(
   const blocks = [...window.values()];
   const picked = pickClosest(momentTs, blocks);
   if (!picked) return { error: 'notFound' };
+  let winner = picked.winner;
+  if (!winner.tx_count) {
+    const full = (await source.getRecentBlocks(winner.height)).find((b) => b.height === winner.height);
+    if (full) winner = full;
+  }
   return {
-    winner: picked.winner,
+    winner,
     prior: picked.prior,
     next: picked.next,
     compared: picked.compared,
     floorHeight: floor.height,
-    gapSeconds: picked.winner.timestamp - momentTs,
+    gapSeconds: winner.timestamp - momentTs,
   };
 }
 

@@ -9,7 +9,7 @@ import {
 } from './config';
 import { activeCurrency } from './currency';
 import { parseApiTimestamp, type BlockAtOrBefore, type FindDataSource } from './find';
-import { idbGet, idbSet } from './idb';
+import { idbGetEntry, idbSet } from './idb';
 import type {
   AddressStats,
   Block,
@@ -339,6 +339,25 @@ export function normalizeSummaryRow(raw: Record<string, unknown>, index: number)
   };
 }
 
+const TX_PAGE = 25;
+const TX_PAGE_CAP = 20_000;
+
+async function allBlockTxs(getPage: (start: number) => Promise<Tx[]>): Promise<Tx[]> {
+  const all: Tx[] = [];
+  const seen = new Set<string>();
+  for (let start = 0; start < TX_PAGE_CAP; start += TX_PAGE) {
+    const page = await getPage(start);
+    if (!page.length) break;
+    for (const tx of page) {
+      if (!tx?.txid || seen.has(tx.txid)) continue;
+      seen.add(tx.txid);
+      all.push(tx);
+    }
+    if (page.length < TX_PAGE) break;
+  }
+  return all;
+}
+
 function summaryFromTxs(txs: Tx[]): BlockSummaryRow[] {
   return txs.map((tx, i) => {
     const vsize = Math.max(1, Math.ceil((tx.weight ?? 0) / 4));
@@ -383,6 +402,7 @@ export class MempoolSource implements DataSource {
   private coingeckoBase: string;
   private wsUrl: string;
   private http: HttpClient;
+  private cgHttp: HttpClient;
   private fetchImpl: typeof fetch;
   private WebSocketImpl: typeof WebSocket | undefined;
 
@@ -395,6 +415,9 @@ export class MempoolSource implements DataSource {
     this.fetchImpl = opts.fetchImpl ?? ((...args) => fetch(...args));
     this.WebSocketImpl = opts.WebSocketImpl ?? (typeof WebSocket !== 'undefined' ? WebSocket : undefined);
     this.http = new HttpClient({ fetchImpl: this.fetchImpl, gate: this.gate, timeoutMs: opts.timeoutMs });
+    // CoinGecko is a separate host: its 429s must not pause mempool.space, and a
+    // mempool pause must not block the named price fallback.
+    this.cgHttp = new HttpClient({ fetchImpl: this.fetchImpl, gate: null, timeoutMs: opts.timeoutMs });
   }
 
   async getTip(): Promise<Tip> {
@@ -426,8 +449,8 @@ export class MempoolSource implements DataSource {
       return raw.map(normalizeSummaryRow);
     } catch (err) {
       if (err instanceof RateLimitedError || err instanceof NotFoundError) throw err;
-      // Fallback: first page of transactions carries fee and weight.
-      const txs = await this.getBlockTxs(hash, 0);
+      // Fallback: page every /txs/{start} so the truck is not drawn from 25 parcels.
+      const txs = await allBlockTxs((start) => this.getBlockTxs(hash, start));
       if (txs.length === 0) throw err;
       return summaryFromTxs(txs);
     }
@@ -494,7 +517,7 @@ export class MempoolSource implements DataSource {
     } catch (err) {
       if (err instanceof RateLimitedError) throw err;
       // Named fallback: CoinGecko.
-      const raw = await this.http.json<{ bitcoin?: Record<string, number> }>(
+      const raw = await this.cgHttp.json<{ bitcoin?: Record<string, number> }>(
         `${this.coingeckoBase}/simple/price?ids=bitcoin&vs_currencies=${code}`,
         10_000,
       );
@@ -526,7 +549,7 @@ export class MempoolSource implements DataSource {
         const dd = String(d.getUTCDate()).padStart(2, '0');
         const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
         const yyyy = d.getUTCFullYear();
-        const raw = await this.http.json<{ market_data?: { current_price?: Record<string, number> } }>(
+        const raw = await this.cgHttp.json<{ market_data?: { current_price?: Record<string, number> } }>(
           `${this.coingeckoBase}/coins/bitcoin/history?date=${dd}-${mm}-${yyyy}&localization=false`,
           15_000,
         );
@@ -744,7 +767,7 @@ export class EsploraSource implements DataSource {
   }
 
   async getBlockSummary(hash: string): Promise<BlockSummaryRow[]> {
-    const txs = await this.getBlockTxs(hash, 0);
+    const txs = await allBlockTxs((start) => this.getBlockTxs(hash, start));
     return summaryFromTxs(txs);
   }
 
@@ -918,11 +941,11 @@ export class CachedSource implements DataSource {
       this.memory.delete(key);
     }
     if (this.persist) {
-      const stored = await idbGet<T>(key);
+      const stored = await idbGetEntry<T>(key);
       if (stored != null) {
-        // idbGet returns no expiry metadata. Promoting it to NEVER would
-        // freeze pending transactions (and other short-lived entries).
-        return { hit: true, value: stored };
+        const ttl = stored.expiresAt === 0 ? NEVER : Math.max(1, stored.expiresAt - this.now());
+        this.writeMemory(key, stored.value, ttl);
+        return { hit: true, value: stored.value };
       }
     }
     return { hit: false };
@@ -965,7 +988,7 @@ export class CachedSource implements DataSource {
   }
 
   async getBlockSummary(hash: string): Promise<BlockSummaryRow[]> {
-    const key = `summary:${hash}`;
+    const key = `summary:v2:${hash}`;
     const cached = await this.read<BlockSummaryRow[]>(key);
     if (cached.hit) return cached.value;
     const rows = await this.inner.getBlockSummary(hash);
@@ -1048,12 +1071,16 @@ export class CachedSource implements DataSource {
     const key = `price:h:${currency}:${hour}`;
     const cached = await this.read<PriceCache>(key);
     if (cached.hit) {
-      this.lastPriceSourceAt = cached.value.source;
-      return cached.value.price;
+      const cachedPrice = cached.value.price;
+      if (cachedPrice != null && Number.isFinite(cachedPrice) && cachedPrice > 0) {
+        this.lastPriceSourceAt = cached.value.source;
+        return cachedPrice;
+      }
     }
     const price = await this.inner.getPriceAt(ts, currency);
     this.lastPriceSourceAt = this.inner.lastPriceSourceAt;
-    await this.write(key, { price, source: this.lastPriceSourceAt }, NEVER);
+    const ttl = price != null && Number.isFinite(price) && price > 0 ? NEVER : MINUTE;
+    await this.write(key, { price, source: this.lastPriceSourceAt }, ttl);
     return price;
   }
 

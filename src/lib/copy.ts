@@ -20,6 +20,7 @@ export const COPY = {
     copyId: 'Copy ID',
     copied: 'Copied',
     pageTitle: '{page} · Timechain Express',
+    skipToContent: 'Skip to content',
   },
   notFound: {
     title: 'This page is not at the depot',
@@ -85,6 +86,7 @@ export const COPY = {
     soundOn: 'On',
     soundOff: 'Off',
     soundHint: 'Off by default. Three soft notes when a new truck leaves.',
+    aboutLink: 'About this site',
   },
   rateLimit: {
     banner: 'mempool.space is busy, trying again in a minute. What you see stays as it is until then.',
@@ -176,6 +178,7 @@ export const COPY = {
     truckView: 'Truck view',
     listTitle: 'Parcels in the forecast truck',
     emptyQueue: 'The depot is quiet right now.',
+    offlineQueue: 'Live waiting parcels are unavailable. Saved trucks are listed below.',
     truckStageTitle: 'Next truck (forecast)',
     tilesAmount: 'Amount sent',
     tilesFee: 'Fee',
@@ -198,7 +201,7 @@ export const COPY = {
   },
   convoy: {
     title: 'Convoy',
-    subtitle: 'Every truck that left, newest first. Scroll sideways to travel back in time.',
+    subtitle: 'Every truck that left, newest first. Scroll down to travel back in time.',
     loadOlder: 'Load older',
     loading: 'Loading older trucks…',
     milestonesStrip: 'Start at the beginning:',

@@ -132,10 +132,10 @@
       block = found;
       if (!savedAt) {
         if (!example) void rememberBlock(found, Date.now());
-        const price = await resolvePrice(source, found.timestamp, Date.now(), $liveState.price);
-        if (seq !== loadSeq) return;
-        priceCtx = price;
       }
+      const price = await resolvePrice(source, found.timestamp, Date.now(), $liveState.price);
+      if (seq !== loadSeq) return;
+      priceCtx = price;
       loading = false;
       void loadSummary(found, seq);
       void loadPage(true, seq);
@@ -178,7 +178,7 @@
       if (reset && !savedAt && !$exampleMode) rememberPreview(block.id, 'page', page);
       const ctxBlock: BlockCtx = summaryCtx;
       const priceForRows = priceCtx?.price ?? null;
-      const fresh = page.map((tx) => classifyTx(tx, { units, price: priceForRows, block: ctxBlock, now: Date.now() }));
+      const fresh = page.map((tx) => classifyTx(tx, { units, price: priceForRows, block: ctxBlock, now: Math.floor(Date.now() / 1000) }));
       if (reset) {
         txs = page;
         classified = fresh;
@@ -206,7 +206,7 @@
       reclassKey = key;
       if (txs.length > 0) {
         classified = txs.map((tx) =>
-          classifyTx(tx, { units, price: priceCtx?.price ?? null, block: summaryCtx, now: Date.now() }),
+          classifyTx(tx, { units, price: priceCtx?.price ?? null, block: summaryCtx, now: Math.floor(Date.now() / 1000) }),
         );
       }
     }
@@ -218,7 +218,7 @@
   $: vsize = blockVSizeOf(block);
   $: driver = blockDriver(block);
   $: plate = block ? fillCopy(COPY.depot.truckPlate, { height: formatInt(block.height) }) : '';
-  $: usualRate = M;
+  $: usualRate = block?.extras?.medianFee && block.extras.medianFee > 0 ? block.extras.medianFee : 0.5;
   $: fullness = formatFullness(vsize / BLOCK_CAPACITY_VB);
   $: dateText = block ? formatDateLong(block.timestamp, 'UTC') : '';
   $: summaryText = block

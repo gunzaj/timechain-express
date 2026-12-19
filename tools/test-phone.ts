@@ -436,8 +436,8 @@ async function main(): Promise<void> {
           return { chipVisible, tabsVisible, navVisible: !!document.querySelector('.desktop-nav') };
         });
         check(
-          '390 -> 1280 without reload: desktop truck, desktop nav, no bottom tabs, price chip hidden below 1320 px',
-          !desktop1280.tabsVisible && desktop1280.navVisible && !desktop1280.chipVisible,
+          '390 -> 1280 without reload: desktop truck, desktop nav, no bottom tabs, compact price chip visible',
+          !desktop1280.tabsVisible && desktop1280.navVisible && desktop1280.chipVisible,
           JSON.stringify(desktop1280),
         );
         await page.setViewportSize({ width: 1440, height: 900 });

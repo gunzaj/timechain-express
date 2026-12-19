@@ -341,7 +341,9 @@ function inscriptionKind(contentType: string | null): string {
 export function classifyTx(tx: Tx, ctx: ClassifyCtx = {}): Classification {
   const units: Units = ctx.units ?? 'btc';
   const price: number | null = ctx.price ?? null;
-  const now = ctx.now ?? Math.floor(Date.now() / 1000);
+  const rawNow = ctx.now ?? Math.floor(Date.now() / 1000);
+  // Screens historically passed Date.now() milliseconds. Unix seconds stay below 1e12 until year 33658.
+  const now = rawNow > 1e12 ? Math.floor(rawNow / 1000) : rawNow;
   const fee = Math.max(0, tx.fee ?? 0);
   const weight = tx.weight && tx.weight > 0 ? tx.weight : (tx.size ?? 0) * 4;
   const vsize = Math.max(1, Math.ceil(weight / 4));

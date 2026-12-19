@@ -43,7 +43,8 @@ export function rememberPreview(hash: string, kind: 'summary' | 'page', rows: Bl
 }
 
 export async function savedSummary(hash: string) {
-  return await idbGet<BlockSummaryRow[]>(`summary:${hash}`) ??
+  return await idbGet<BlockSummaryRow[]>(`summary:v2:${hash}`) ??
+    await idbGet<BlockSummaryRow[]>(`summary:${hash}`) ??
     await idbGet<BlockSummaryRow[]>(`saved-summary:${hash}`) ?? [];
 }
 
