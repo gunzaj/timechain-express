@@ -179,6 +179,12 @@
       </span>
     </a>
 
+    {#if !$isPhone && $route.name !== 'depot'}
+      <div class="header-search">
+        <SearchBox inputId="site-search" compact />
+      </div>
+    {/if}
+
     {#if !$isPhone}
       <nav class="desktop-nav" aria-label={COPY.common.mainNav}>
         {#each desktopNav as item (item.name)}
@@ -192,12 +198,6 @@
           </a>
         {/each}
       </nav>
-    {/if}
-
-    {#if !$isPhone && $route.name !== 'depot'}
-      <div class="header-search">
-        <SearchBox inputId="site-search" compact />
-      </div>
     {/if}
 
     <div class="header-tools">

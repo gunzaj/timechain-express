@@ -940,11 +940,15 @@ pre,
   font-size: 20px;
   letter-spacing: -0.02em;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .brand-tagline {
   font-size: 13px;
   color: var(--muted);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .desktop-nav {
   display: flex;
@@ -996,12 +1000,32 @@ pre,
   margin-left: 4px;
 }
 .header-search {
-  flex: 1 1 220px;
-  min-width: 160px;
-  max-width: 340px;
+  flex: 1 1 280px;
+  min-width: 240px;
+  max-width: 420px;
 }
-.header-inner:has(.header-search) .brand-tagline {
-  display: none;
+.header-inner:has(.header-search) {
+  flex-wrap: wrap;
+  row-gap: 10px;
+}
+.header-inner:has(.header-search) .brand {
+  flex: 0 0 auto;
+  max-width: none;
+}
+.header-inner:has(.header-search) .header-search {
+  flex: 1 1 320px;
+  min-width: min(100%, 280px);
+  max-width: none;
+}
+.header-inner:has(.header-search) .header-tools {
+  margin-left: auto;
+}
+.header-inner:has(.header-search) .desktop-nav {
+  order: 5;
+  flex: 1 1 100%;
+  width: 100%;
+  margin-left: 0;
+  justify-content: space-evenly;
 }
 .header-search .tracking {
   gap: 0;
@@ -1009,8 +1033,19 @@ pre,
 .header-search .tracking small:empty {
   display: none;
 }
+.header-search .tracking small.invalid {
+  margin-top: 6px;
+}
 .tracking.compact .tracking-field {
-  padding-left: 10px;
+  min-height: 44px;
+  padding: 4px 4px 4px 12px;
+}
+.tracking.compact .tracking-field input {
+  min-width: 0;
+}
+.tracking.compact .btn {
+  min-height: 36px;
+  padding-inline: 14px;
 }
 .search-compact-icon {
   color: var(--muted);
@@ -2230,6 +2265,15 @@ a.truck-card:active {
   .desktop-nav + .header-tools { margin-left: auto; }
   .desktop-nav { order: 3; width: 100%; justify-content: space-evenly; }
   .nav-link { padding-inline: 7px; }
+  .header-inner:has(.header-search) .header-search {
+    flex: 1 1 100%;
+    min-width: 100%;
+    max-width: none;
+    order: 3;
+  }
+  .header-inner:has(.header-search) .desktop-nav {
+    order: 4;
+  }
 }
 .waiting-line {
   display: inline-flex;
