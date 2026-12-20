@@ -17,6 +17,8 @@ third-party fonts or scripts.
 | `#/convoy` | **Convoy**: recent trucks, newest first, with "Load older" paging |
 | `#/truck/:height` | **Truck**: one block drawn as a truck loaded with its parcels, plus plain-English fee and total sentences |
 | `#/tx/:txid` | **Parcel**: one transaction, its sentence, stamps, badges, technical details, and opt-in checks |
+| `#/address/:address` | **Address**: holdings, received and sent totals, recent parcels, and unspent pieces |
+| `#/wallet/:xpub` | **XPUB**: derive account addresses in the browser and add up their holdings |
 | `#/find` | **Find my block**: enter a date and time to find the truck closest to leaving then; share a link or download a 900x1200 keepsake card |
 | `#/types` | **Parcel types**: the 20 parcel kinds the classifier knows, with real examples |
 | `#/story` | **Milestones**: the halving countdown and ten stories from Bitcoin's history, each checked against the chain |
@@ -26,7 +28,10 @@ On phones (640 px and narrower) the app uses a bottom tab bar and one-column lay
 
 ### Tracking, fees, and learning
 
-Paste a transaction ID on the Depot to follow its first confirmation. Pin up to ten
+Search on the Depot accepts a parcel ID, truck number, truck hash, Bitcoin address, or
+account XPUB. Address pages show holdings and history. An XPUB scan derives receiving
+and change addresses in the browser, then looks up each one, stopping after 20 unused
+addresses in a row. Paste a transaction ID on the Depot to follow its first confirmation. Pin up to ten
 parcels to keep watching across pages. The list lives on this device; checking status
 sends the IDs to mempool.space. Confirmation sounds and browser notifications are
 opt-in for the current tab, not a push service. Browsers may suspend background tabs.
@@ -190,7 +195,7 @@ LICENSE                    MIT license
 src/
   main.ts, App.svelte      bootstrap, hash router, header, desktop nav, bottom tabs
   app.css                  design tokens, layout, phone and reduced-motion rules
-  screens/                 Depot, Convoy, Truck, Parcel, Find, Types, Story, About
+  screens/                 Depot, Convoy, Truck, Parcel, Address, Wallet, Find, Types, Story, About
   components/              icons, stickers, sentence chips, truck SVG, halving card, banners, settings
   lib/
     copy.ts                every user-visible string
@@ -228,3 +233,6 @@ MIT. See [`LICENSE`](LICENSE). Copyright 2026 Gunther Zajic.
 - Live mempool parcels can be replaced before they are loaded, so their type can change.
 - Browser tests run against installed Chrome. Safari, Firefox, and physical phones have not
   been automated here, and Lighthouse has not been run in CI.
+- XPUB scans cover common single-signature account types. Multisig keys, custom derivation
+  paths, and wallets that skipped the usual gap limit can show incomplete holdings.
+- Address and XPUB lookups are sent to mempool.space. Never paste a seed phrase or private key.

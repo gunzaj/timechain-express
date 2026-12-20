@@ -115,6 +115,14 @@
       } catch (err) {
         if (seq !== loadSeq) return;
         if (isNotFound(err)) {
+          try {
+            const asBlock = await source.getBlock(txid);
+            if (seq !== loadSeq) return;
+            window.location.hash = `#/truck/${asBlock.height}`;
+            return;
+          } catch {
+            // Not a truck hash either.
+          }
           notFound = true;
           loading = false;
           return;
@@ -507,6 +515,9 @@
       <p>{notFoundId ? COPY.parcel.notFoundId : COPY.parcel.notFound}</p>
       <div class="btn-row">
         <a class="btn" href="#/">{COPY.common.backHome}</a>
+        {#if !notFoundId && TXID_RE.test(txid)}
+          <a class="btn secondary" href={`#/truck/${txid}`}>{COPY.parcel.lookAsTruck}</a>
+        {/if}
         {#if !notFoundId}<button class="btn secondary" type="button" on:click={retry}>{COPY.parcel.retry}</button>{/if}
       </div>
     </div>
@@ -554,7 +565,11 @@
               <strong style="font-size:14px">{COPY.parcel.batchRecipientsTitle}</strong>
               {#each batchRecipients as r (r.index)}
                 <div class="recipient-chip">
-                  <code>{r.address ?? COPY.parcel.customOutput}</code>
+                  {#if r.address}
+                    <a class="mono" href={`#/address/${r.address}`}>{r.address}</a>
+                  {:else}
+                    <code>{COPY.parcel.customOutput}</code>
+                  {/if}
                   <strong>{formatAmount(r.value, units)}</strong>
                 </div>
               {/each}
@@ -860,13 +875,15 @@
         <ul class="nerd-io-list">
           {#each tx.vin as vin, i (i)}
             <li>
-              {fillCopy(COPY.parcel.nerdInputRow, {
-                n: i + 1,
-                address: vin.is_coinbase
-                  ? COPY.parcel.coinbaseInput
-                  : vin.prevout?.scriptpubkey_address ?? COPY.parcel.customOutput,
-                value: vin.prevout ? formatAmount(vin.prevout.value, units) : COPY.parcel.unknownValue,
-              })}
+              {fillCopy(COPY.parcel.nerdInputLead, { n: i + 1 })}
+              {#if vin.is_coinbase}
+                {COPY.parcel.coinbaseInput}
+              {:else if vin.prevout?.scriptpubkey_address}
+                <a class="mono" href={`#/address/${vin.prevout.scriptpubkey_address}`}>{vin.prevout.scriptpubkey_address}</a>
+              {:else}
+                {COPY.parcel.customOutput}
+              {/if}
+              · {vin.prevout ? formatAmount(vin.prevout.value, units) : COPY.parcel.unknownValue}
             </li>
           {/each}
         </ul>
@@ -875,11 +892,13 @@
         <ul class="nerd-io-list">
           {#each tx.vout as out, i (i)}
             <li>
-              {fillCopy(COPY.parcel.nerdOutputRow, {
-                n: i + 1,
-                address: out.scriptpubkey_address ?? COPY.parcel.customOutput,
-                value: formatAmount(out.value, units),
-              })}
+              {fillCopy(COPY.parcel.nerdOutputLead, { n: i + 1 })}
+              {#if out.scriptpubkey_address}
+                <a class="mono" href={`#/address/${out.scriptpubkey_address}`}>{out.scriptpubkey_address}</a>
+              {:else}
+                {COPY.parcel.customOutput}
+              {/if}
+              · {formatAmount(out.value, units)}
             </li>
           {/each}
         </ul>

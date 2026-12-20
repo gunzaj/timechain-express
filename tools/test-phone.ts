@@ -44,6 +44,7 @@ async function main(): Promise<void> {
     { name: 'Convoy', hash: '#/convoy', ready: '.convoy-row .truck-card' },
     { name: 'Truck', hash: `#/truck/${mainHeight}`, ready: '.parcel-row' },
     { name: 'Parcel', hash: `#/tx/${sampleTxid}`, ready: '.tile-grid .tile' },
+    { name: 'Address', hash: '#/address/bc1q77sdvedqmzyx4hhe764lt4u82nckkx27tlez5u', ready: '.holdings-hero' },
     { name: 'Find', hash: '#/find', ready: '.find-form' },
     { name: 'Types', hash: '#/types', ready: '.type-grid .type-card' },
     { name: 'Story', hash: '#/story', ready: '.timeline .story-card' },

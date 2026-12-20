@@ -995,6 +995,29 @@ pre,
 .desktop-nav + .header-tools {
   margin-left: 4px;
 }
+.header-search {
+  flex: 1 1 220px;
+  min-width: 160px;
+  max-width: 340px;
+}
+.header-inner:has(.header-search) .brand-tagline {
+  display: none;
+}
+.header-search .tracking {
+  gap: 0;
+}
+.header-search .tracking small:empty {
+  display: none;
+}
+.tracking.compact .tracking-field {
+  padding-left: 10px;
+}
+.search-compact-icon {
+  color: var(--muted);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
 .price-chip {
   display: inline-flex;
   align-items: center;
@@ -5462,5 +5485,65 @@ a.neighbour:hover {
   }
   * {
     scroll-behavior: auto !important;
+  }
+}
+
+.holdings-page {
+  display: grid;
+  gap: 16px;
+}
+.holdings-hero {
+  display: grid;
+  gap: 10px;
+}
+.holdings-kicker {
+  margin: 0;
+  color: var(--muted);
+  font-weight: 700;
+}
+.holdings-id {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+.holdings-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.holdings-stats dt {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.holdings-stats dd {
+  margin: 4px 0 0;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.holdings-list {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+.holdings-row {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  text-decoration: none;
+  color: inherit;
+  background: var(--card);
+}
+.holdings-row:hover {
+  border-color: var(--kraft-edge);
+}
+.holdings-tiles .tile-value {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .holdings-stats {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

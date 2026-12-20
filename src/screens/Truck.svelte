@@ -10,6 +10,7 @@
   import { oldMarketTierRate } from '../lib/market';
   import { isPhone } from '../lib/phone';
   import { resolvePrice, type PriceContext } from '../lib/price';
+  import { navigate } from '../lib/router';
   import { currentMarket, exampleMode, getSource, settings } from '../lib/store';
   import type { Block, BlockSummaryRow, Tx } from '../lib/types';
   import { blockDriver, blockVSizeOf, isTokenKind, summaryToCtx, truckMarketM } from '../lib/view';
@@ -26,6 +27,7 @@
   import type { TruckParcel } from '../lib/truck';
 
   export let height: number | null;
+  export let lookup = '';
 
   const liveState = live.state;
 
@@ -60,16 +62,40 @@
   $: typeName = (kind: string): string => TYPES_BY_ID[kind]?.name ?? COPY.types.unknown.name;
 
   $: offline = !$exampleMode && $liveState.status === 'offline';
+  $: hashLookup = height === null && /^[0-9a-fA-F]{64}$/.test(lookup) ? lookup.toLowerCase() : '';
   $: if (height !== null) {
     const k = `${height}|${$exampleMode}|${offline}|${$settings.currency}`;
     if (k !== loadKey) {
       loadKey = k;
       void loadTruck();
     }
+  } else if (hashLookup) {
+    const k = `hash|${hashLookup}|${$exampleMode}`;
+    if (k !== loadKey) {
+      loadKey = k;
+      void resolveHash(hashLookup);
+    }
   } else {
     loading = false;
     notFound = false;
     error = '';
+  }
+
+  async function resolveHash(hash: string) {
+    const seq = ++loadSeq;
+    loading = true;
+    error = '';
+    notFound = false;
+    try {
+      const source = await getSource();
+      const found = await source.getBlock(hash);
+      if (seq !== loadSeq) return;
+      navigate(`/truck/${found.height}`);
+    } catch {
+      if (seq !== loadSeq) return;
+      notFound = true;
+      loading = false;
+    }
   }
 
   async function loadTruck() {
@@ -294,7 +320,7 @@
     </div>
   </div>
 
-  {#if height === null}
+  {#if height === null && !hashLookup}
     <div class="state-panel">
       <h1>{COPY.truck.invalidHeight}</h1>
       <a class="btn" href="#/convoy">{COPY.truck.back}</a>

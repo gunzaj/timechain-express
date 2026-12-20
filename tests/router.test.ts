@@ -13,4 +13,9 @@ describe('route parameter decoding', () => {
     expect(parseHash('#/truck/%34%32')).toEqual({ name: 'truck', height: 42, raw: '42' });
     expect(parseHash('#/tx/%41B')).toEqual({ name: 'tx', txid: 'ab' });
   });
+
+  it('routes malformed address and wallet escapes to not found', () => {
+    expect(parseHash('#/address/%')).toEqual({ name: 'notfound', raw: '/address/%' });
+    expect(parseHash('#/wallet/%GG')).toEqual({ name: 'notfound', raw: '/wallet/%GG' });
+  });
 });

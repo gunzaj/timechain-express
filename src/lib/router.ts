@@ -5,6 +5,8 @@ export type Route =
   | { name: 'convoy' }
   | { name: 'truck'; height: number | null; raw: string }
   | { name: 'tx'; txid: string }
+  | { name: 'address'; address: string }
+  | { name: 'wallet'; key: string }
   | { name: 'find'; query: FindQuery }
   | { name: 'types' }
   | { name: 'story' }
@@ -29,7 +31,9 @@ export function parseHash(hash: string): Route {
     case 'convoy':
       return { name: 'convoy' };
     case 'truck':
-    case 'tx': {
+    case 'tx':
+    case 'address':
+    case 'wallet': {
       let id: string;
       try {
         id = decodeURIComponent(segs[1] ?? '');
@@ -37,6 +41,8 @@ export function parseHash(hash: string): Route {
         return { name: 'notfound', raw };
       }
       if (segs[0] === 'tx') return { name: 'tx', txid: id.toLowerCase() };
+      if (segs[0] === 'address') return { name: 'address', address: id };
+      if (segs[0] === 'wallet') return { name: 'wallet', key: id };
       const height = /^\d+$/.test(id) ? Number(id) : null;
       return { name: 'truck', height, raw: id };
     }
