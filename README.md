@@ -150,7 +150,7 @@ answer in example mode because a wrong answer would be worse than none.
 ## Deploy to Cloudflare
 
 The live site is hosted on Cloudflare at [https://timechainexpress.com](https://timechainexpress.com).
-The build is a static site and works on Cloudflare Pages or any other static host.
+The build is a static site. `wrangler.jsonc` points Cloudflare Workers at the `dist` folder and enables branch previews. The same build also works on Cloudflare Pages or any other static host.
 
 | Setting | Value |
 | --- | --- |
@@ -173,8 +173,10 @@ The build is a static site and works on Cloudflare Pages or any other static hos
 
 ```sh
 npm run build
-npx wrangler pages deploy dist --project-name timechain-express
+npx wrangler deploy
 ```
+
+`wrangler.jsonc` already sets the Worker name, the `dist` assets folder, and an empty `previews` block. Branch builds run `npx wrangler preview`, which needs that block.
 
 ### Hosting notes
 
@@ -190,6 +192,7 @@ npx wrangler pages deploy dist --project-name timechain-express
 
 ```
 index.html                 page shell, CSP meta, local font preloads
+wrangler.jsonc             Cloudflare Worker assets and preview settings
 LICENSE                    MIT license
 .nvmrc                     Node 22 version pin
 src/
