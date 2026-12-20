@@ -226,12 +226,14 @@
 </script>
 
 <div class="depot">
-  <section class="depot-hero">
+  <section class="depot-hero" class:solo={!$isPhone}>
     <div>
       <h1>{COPY.depot.headline} <span>{COPY.depot.headlineSecond}</span></h1>
       <p>{COPY.depot.paragraph}</p>
     </div>
-    <SearchBox />
+    {#if $isPhone}
+      <SearchBox />
+    {/if}
   </section>
 
   <SavedParcels />

@@ -138,7 +138,7 @@
     if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || settingsOpen) return;
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    const input = (document.getElementById('tracking-id') ?? document.getElementById('site-search')) as HTMLInputElement | null;
+    const input = (document.getElementById('site-search') ?? document.getElementById('tracking-id')) as HTMLInputElement | null;
     if (input && !input.disabled) {
       e.preventDefault();
       input.focus();
@@ -179,7 +179,7 @@
       </span>
     </a>
 
-    {#if !$isPhone && $route.name !== 'depot'}
+    {#if !$isPhone}
       <div class="header-search">
         <SearchBox inputId="site-search" compact />
       </div>

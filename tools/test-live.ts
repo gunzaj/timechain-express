@@ -131,7 +131,7 @@ async function main(): Promise<void> {
       await page.waitForTimeout(700);
       check('WebSocket connects and the live dot is green with "Live"', (await page.locator('.live-text').innerText()) === 'Live');
 
-      const tracker = page.locator('#tracking-id');
+      const tracker = page.locator('#site-search');
       await tracker.fill('not a transaction');
       await tracker.press('Enter');
       check('invalid tracking IDs stay at the Depot with an inline error',

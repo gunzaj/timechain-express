@@ -101,8 +101,9 @@ async function main() {
       await page.waitForSelector('.depot-road dialog[open] svg');
       await page.keyboard.press('Escape');
       await page.waitForSelector('.depot-road dialog', { state: 'hidden' });
-      await page.locator('#tracking-id').fill(tx.txid);
-      await page.locator('#tracking-id').press('Enter');
+      const searchId = width === 390 ? '#tracking-id' : '#site-search';
+      await page.locator(searchId).fill(tx.txid);
+      await page.locator(searchId).press('Enter');
       await page.waitForSelector('.learn details[open] p');
       await page.getByRole('button', { name: 'Pin parcel', exact: true }).click();
       await page.waitForSelector('.journey-step.current:first-child');

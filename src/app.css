@@ -2068,6 +2068,9 @@ a.truck-card:active {
   align-items: center;
   padding: 4px 0 2px;
 }
+.depot-hero.solo {
+  grid-template-columns: minmax(0, 1fr);
+}
 .depot-hero h1 {
   margin-bottom: 10px;
   line-height: 1.06;
