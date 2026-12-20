@@ -177,7 +177,7 @@
   $: biggest = sortedKnown.slice(0, 5);
   $: queueBlocks = projected.slice(1, 4);
   $: moreTrucks = Math.max(0, projected.length - 4);
-  $: latestBlocks = $liveState.recentBlocks.slice(0, 5);
+  $: latestBlocks = $liveState.recentBlocks.slice(0, $isPhone ? 5 : 8);
 
   $: tierMix = (() => {
     const list = stage?.parcels ?? [];
