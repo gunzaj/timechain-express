@@ -11,7 +11,11 @@ import { activeCurrency } from './currency';
 import { parseApiTimestamp, type BlockAtOrBefore, type FindDataSource } from './find';
 import { idbGetEntry, idbSet } from './idb';
 import type {
+  AddressChainStats,
+  AddressInfo,
   AddressStats,
+  AddressUtxo,
+  AddressUtxoResult,
   Block,
   BlockSummaryRow,
   DifficultyAdjustment,
@@ -190,6 +194,10 @@ export interface DataSource extends FindDataSource {
   getTx(txid: string): Promise<Tx>;
   getOutspends(txid: string): Promise<Outspend[]>;
   getAddressStats(addr: string): Promise<AddressStats>;
+  getAddress(addr: string): Promise<AddressInfo>;
+  getAddressTxs(addr: string, afterTxid?: string): Promise<Tx[]>;
+  getAddressUtxos(addr: string): Promise<AddressUtxoResult>;
+  getBlock(hash: string): Promise<Block>;
   getRbfInfo?(txid: string): Promise<RbfInfo | null>;
   getPriceNow(currency?: Currency): Promise<number>;
   getPriceAt(ts: number, currency?: Currency): Promise<number | null>;
@@ -358,6 +366,39 @@ async function allBlockTxs(getPage: (start: number) => Promise<Tx[]>): Promise<T
   return all;
 }
 
+const EMPTY_CHAIN_STATS: AddressChainStats = {
+  fundedTxoCount: 0,
+  fundedTxoSum: 0,
+  spentTxoCount: 0,
+  spentTxoSum: 0,
+  txCount: 0,
+};
+
+export function normalizeAddressInfo(addr: string, raw: Record<string, unknown> | null | undefined): AddressInfo {
+  const read = (value: unknown): AddressChainStats => {
+    const row = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+    return {
+      fundedTxoCount: Number(row.funded_txo_count ?? 0),
+      fundedTxoSum: Number(row.funded_txo_sum ?? 0),
+      spentTxoCount: Number(row.spent_txo_count ?? 0),
+      spentTxoSum: Number(row.spent_txo_sum ?? 0),
+      txCount: Number(row.tx_count ?? 0),
+    };
+  };
+  return {
+    address: String(raw?.address ?? addr),
+    chain: raw ? read(raw.chain_stats) : { ...EMPTY_CHAIN_STATS },
+    mempool: raw ? read(raw.mempool_stats) : { ...EMPTY_CHAIN_STATS },
+  };
+}
+
+export function addressStatsFromInfo(info: AddressInfo): AddressStats {
+  return {
+    txCount: info.chain.txCount + info.mempool.txCount,
+    fundedTxoCount: info.chain.fundedTxoCount + info.mempool.fundedTxoCount,
+  };
+}
+
 function summaryFromTxs(txs: Tx[]): BlockSummaryRow[] {
   return txs.map((tx, i) => {
     const vsize = Math.max(1, Math.ceil((tx.weight ?? 0) / 4));
@@ -466,6 +507,13 @@ export class MempoolSource implements DataSource {
     return await this.http.json<Tx>(`${this.base}/tx/${encodeURIComponent(txid)}`);
   }
 
+  async getBlock(hash: string): Promise<Block> {
+    const raw = await this.http.json<Record<string, unknown>>(`${this.base}/v1/block/${encodeURIComponent(hash)}`);
+    const block = normalizeBlock(raw);
+    if (!block.id) throw new NotFoundError('Block not found');
+    return block;
+  }
+
   async getTxStatus(txid: string, signal?: AbortSignal): Promise<TxStatus> {
     const response = await this.http.raw(`${this.base}/tx/${encodeURIComponent(txid)}/status`, {
       cache: 'no-store', signal,
@@ -482,17 +530,33 @@ export class MempoolSource implements DataSource {
     return await this.http.json<Outspend[]>(`${this.base}/tx/${encodeURIComponent(txid)}/outspends`);
   }
 
+  async getAddress(addr: string): Promise<AddressInfo> {
+    const raw = await this.http.json<Record<string, unknown>>(`${this.base}/address/${encodeURIComponent(addr)}`);
+    return normalizeAddressInfo(addr, raw);
+  }
+
   async getAddressStats(addr: string): Promise<AddressStats> {
-    interface RawAddr {
-      chain_stats?: { funded_txo_count?: number; tx_count?: number };
-      mempool_stats?: { funded_txo_count?: number; tx_count?: number };
+    return addressStatsFromInfo(await this.getAddress(addr));
+  }
+
+  async getAddressTxs(addr: string, afterTxid?: string): Promise<Tx[]> {
+    const path = afterTxid
+      ? `${this.base}/address/${encodeURIComponent(addr)}/txs/chain/${encodeURIComponent(afterTxid)}`
+      : `${this.base}/address/${encodeURIComponent(addr)}/txs`;
+    const raw = await this.http.json<Tx[]>(path);
+    if (!Array.isArray(raw)) throw new HttpError(0, 'Unexpected address transactions response');
+    return raw;
+  }
+
+  async getAddressUtxos(addr: string): Promise<AddressUtxoResult> {
+    try {
+      const raw = await this.http.json<AddressUtxo[]>(`${this.base}/address/${encodeURIComponent(addr)}/utxo`);
+      if (!Array.isArray(raw)) return { utxos: [], unavailable: true };
+      return { utxos: raw, unavailable: false };
+    } catch (err) {
+      if (err instanceof RateLimitedError || err instanceof NotFoundError) throw err;
+      return { utxos: [], unavailable: true };
     }
-    const raw = await this.http.json<RawAddr>(`${this.base}/address/${encodeURIComponent(addr)}`);
-    return {
-      txCount: Number(raw.chain_stats?.tx_count ?? 0) + Number(raw.mempool_stats?.tx_count ?? 0),
-      fundedTxoCount:
-        Number(raw.chain_stats?.funded_txo_count ?? 0) + Number(raw.mempool_stats?.funded_txo_count ?? 0),
-    };
   }
 
   async getRbfInfo(txid: string): Promise<RbfInfo | null> {
@@ -779,21 +843,44 @@ export class EsploraSource implements DataSource {
     return await this.http.json<Tx>(`${this.base}/tx/${encodeURIComponent(txid)}`);
   }
 
+  async getBlock(hash: string): Promise<Block> {
+    const raw = await this.http.json<Record<string, unknown>>(`${this.base}/block/${encodeURIComponent(hash)}`);
+    const block = normalizeBlock(raw);
+    if (!block.id) throw new NotFoundError('Block not found');
+    return block;
+  }
+
   async getOutspends(txid: string): Promise<Outspend[]> {
     return await this.http.json<Outspend[]>(`${this.base}/tx/${encodeURIComponent(txid)}/outspends`);
   }
 
+  async getAddress(addr: string): Promise<AddressInfo> {
+    const raw = await this.http.json<Record<string, unknown>>(`${this.base}/address/${encodeURIComponent(addr)}`);
+    return normalizeAddressInfo(addr, raw);
+  }
+
   async getAddressStats(addr: string): Promise<AddressStats> {
-    interface RawAddr {
-      chain_stats?: { funded_txo_count?: number; tx_count?: number };
-      mempool_stats?: { funded_txo_count?: number; tx_count?: number };
+    return addressStatsFromInfo(await this.getAddress(addr));
+  }
+
+  async getAddressTxs(addr: string, afterTxid?: string): Promise<Tx[]> {
+    const path = afterTxid
+      ? `${this.base}/address/${encodeURIComponent(addr)}/txs/chain/${encodeURIComponent(afterTxid)}`
+      : `${this.base}/address/${encodeURIComponent(addr)}/txs`;
+    const raw = await this.http.json<Tx[]>(path);
+    if (!Array.isArray(raw)) throw new HttpError(0, 'Unexpected address transactions response');
+    return raw;
+  }
+
+  async getAddressUtxos(addr: string): Promise<AddressUtxoResult> {
+    try {
+      const raw = await this.http.json<AddressUtxo[]>(`${this.base}/address/${encodeURIComponent(addr)}/utxo`);
+      if (!Array.isArray(raw)) return { utxos: [], unavailable: true };
+      return { utxos: raw, unavailable: false };
+    } catch (err) {
+      if (err instanceof RateLimitedError || err instanceof NotFoundError) throw err;
+      return { utxos: [], unavailable: true };
     }
-    const raw = await this.http.json<RawAddr>(`${this.base}/address/${encodeURIComponent(addr)}`);
-    return {
-      txCount: Number(raw.chain_stats?.tx_count ?? 0) + Number(raw.mempool_stats?.tx_count ?? 0),
-      fundedTxoCount:
-        Number(raw.chain_stats?.funded_txo_count ?? 0) + Number(raw.mempool_stats?.funded_txo_count ?? 0),
-    };
   }
 
   async getPriceNow(): Promise<number> {
@@ -1032,12 +1119,39 @@ export class CachedSource implements DataSource {
     return tx;
   }
 
+  async getBlock(hash: string): Promise<Block> {
+    const key = `block:${hash}`;
+    const cached = await this.read<Block>(key);
+    if (cached.hit) return cached.value;
+    const block = await this.inner.getBlock(hash);
+    this.knownBlocks.set(block.id, { timestamp: block.timestamp, height: block.height });
+    await this.write(key, block, this.blockTtl(hash));
+    return block;
+  }
+
   async getOutspends(txid: string): Promise<Outspend[]> {
     return await this.inner.getOutspends(txid);
   }
 
+  async getAddress(addr: string): Promise<AddressInfo> {
+    const key = `addr:${addr}`;
+    const cached = await this.read<AddressInfo>(key);
+    if (cached.hit) return cached.value;
+    const info = await this.inner.getAddress(addr);
+    await this.write(key, info, 15_000);
+    return info;
+  }
+
   async getAddressStats(addr: string): Promise<AddressStats> {
-    return await this.inner.getAddressStats(addr);
+    return addressStatsFromInfo(await this.getAddress(addr));
+  }
+
+  async getAddressTxs(addr: string, afterTxid?: string): Promise<Tx[]> {
+    return await this.inner.getAddressTxs(addr, afterTxid);
+  }
+
+  async getAddressUtxos(addr: string): Promise<AddressUtxoResult> {
+    return await this.inner.getAddressUtxos(addr);
   }
 
   async getRbfInfo(txid: string): Promise<RbfInfo | null> {

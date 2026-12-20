@@ -1,5 +1,7 @@
 import type {
+  AddressInfo,
   AddressStats,
+  AddressUtxoResult,
   Block,
   BlockSummaryRow,
   DifficultyAdjustment,
@@ -10,6 +12,7 @@ import type {
   Tx,
   TxSummary,
 } from './types';
+import { addressStatsFromInfo, normalizeAddressInfo } from './data';
 import type { DataSource } from './data';
 import { NotFoundError, type PriceSource, type WsEvent } from './data';
 import { examplePrice } from './currency';
@@ -147,6 +150,12 @@ export class ExampleSource implements DataSource {
     return tx;
   }
 
+  async getBlock(hash: string): Promise<Block> {
+    const block = this.blocks.find((b) => b.id === hash);
+    if (!block) throw new NotFoundError('Example block not found');
+    return block;
+  }
+
   async getOutspends(txid: string): Promise<Outspend[]> {
     const tx = await this.getTx(txid);
     const spends: Array<{ txid: string; vin: number } | undefined> = tx.vout.map(() => undefined);
@@ -163,21 +172,77 @@ export class ExampleSource implements DataSource {
     });
   }
 
-  async getAddressStats(addr: string): Promise<AddressStats> {
-    let funded = 0;
-    let txCount = 0;
+  private addressTxs(addr: string): Tx[] {
+    return Object.values(this.fixtures.txs).filter((tx) => {
+      if (tx.vout.some((o) => o.scriptpubkey_address === addr)) return true;
+      return tx.vin.some((v) => v.prevout?.scriptpubkey_address === addr);
+    });
+  }
+
+  async getAddress(addr: string): Promise<AddressInfo> {
+    let fundedCount = 0;
+    let fundedSum = 0;
+    let spentCount = 0;
+    let spentSum = 0;
+    const seen = new Set<string>();
     for (const tx of Object.values(this.fixtures.txs)) {
+      let touched = false;
       for (const o of tx.vout) {
         if (o.scriptpubkey_address === addr) {
-          funded += 1;
-          txCount += 1;
+          fundedCount += 1;
+          fundedSum += o.value ?? 0;
+          touched = true;
         }
       }
       for (const v of tx.vin) {
-        if (v.prevout?.scriptpubkey_address === addr) txCount += 1;
+        if (v.prevout?.scriptpubkey_address === addr) {
+          spentCount += 1;
+          spentSum += v.prevout.value ?? 0;
+          touched = true;
+        }
+      }
+      if (touched) seen.add(tx.txid);
+    }
+    return normalizeAddressInfo(addr, {
+      address: addr,
+      chain_stats: {
+        funded_txo_count: fundedCount,
+        funded_txo_sum: fundedSum,
+        spent_txo_count: spentCount,
+        spent_txo_sum: spentSum,
+        tx_count: seen.size,
+      },
+      mempool_stats: {},
+    });
+  }
+
+  async getAddressStats(addr: string): Promise<AddressStats> {
+    return addressStatsFromInfo(await this.getAddress(addr));
+  }
+
+  async getAddressTxs(addr: string, afterTxid?: string): Promise<Tx[]> {
+    const list = this.addressTxs(addr).sort((a, b) => (b.status?.block_height ?? 0) - (a.status?.block_height ?? 0));
+    if (!afterTxid) return list.slice(0, 25);
+    const idx = list.findIndex((tx) => tx.txid === afterTxid);
+    return idx >= 0 ? list.slice(idx + 1, idx + 26) : [];
+  }
+
+  async getAddressUtxos(addr: string): Promise<AddressUtxoResult> {
+    const spent = new Set<string>();
+    for (const tx of Object.values(this.fixtures.txs)) {
+      for (const vin of tx.vin) {
+        if (vin.txid) spent.add(`${vin.txid}:${vin.vout}`);
       }
     }
-    return { txCount, fundedTxoCount: funded };
+    const utxos: Array<{ txid: string; vout: number; value: number; status?: Tx['status'] }> = [];
+    for (const tx of Object.values(this.fixtures.txs)) {
+      tx.vout.forEach((out, vout) => {
+        if (out.scriptpubkey_address === addr && !spent.has(`${tx.txid}:${vout}`)) {
+          utxos.push({ txid: tx.txid, vout, value: out.value, status: tx.status });
+        }
+      });
+    }
+    return { utxos, unavailable: false };
   }
 
   async getRbfInfo(_txid: string): Promise<null> {

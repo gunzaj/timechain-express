@@ -14,6 +14,7 @@
   import ExampleBanner from './components/ExampleBanner.svelte';
   import Footer from './components/Footer.svelte';
   import Icon from './components/Icon.svelte';
+  import SearchBox from './components/SearchBox.svelte';
   import RateBanner from './components/RateBanner.svelte';
   import SettingsPopover from './components/SettingsPopover.svelte';
   import Toast from './components/Toast.svelte';
@@ -26,6 +27,10 @@
         return { ...target, component: (await import('./screens/Truck.svelte')).default };
       case 'tx':
         return { ...target, component: (await import('./screens/Parcel.svelte')).default };
+      case 'address':
+        return { ...target, component: (await import('./screens/Address.svelte')).default };
+      case 'wallet':
+        return { ...target, component: (await import('./screens/Wallet.svelte')).default };
       case 'find':
         return { ...target, component: (await import('./screens/Find.svelte')).default };
       case 'convoy':
@@ -112,6 +117,10 @@
         return fillCopy(COPY.common.pageTitle, {
           page: fillCopy(COPY.parcel.title, { id: shortId($route.txid) }),
         });
+      case 'address':
+        return fillCopy(COPY.common.pageTitle, { page: COPY.address.title });
+      case 'wallet':
+        return fillCopy(COPY.common.pageTitle, { page: COPY.wallet.title });
       case 'find':
         return fillCopy(COPY.common.pageTitle, { page: COPY.find.title });
       case 'types':
@@ -129,7 +138,7 @@
     if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || settingsOpen) return;
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    const input = document.getElementById('tracking-id') as HTMLInputElement | null;
+    const input = (document.getElementById('site-search') ?? document.getElementById('tracking-id')) as HTMLInputElement | null;
     if (input && !input.disabled) {
       e.preventDefault();
       input.focus();
@@ -169,6 +178,12 @@
         <span class="brand-tagline">{COPY.header.tagline}</span>
       </span>
     </a>
+
+    {#if !$isPhone}
+      <div class="header-search">
+        <SearchBox inputId="site-search" compact />
+      </div>
+    {/if}
 
     {#if !$isPhone}
       <nav class="desktop-nav" aria-label={COPY.common.mainNav}>
@@ -234,9 +249,13 @@
           <div class="state-panel" role="status">{COPY.common.loading}</div>
         {:then screen}
           {#if screen.name === 'truck'}
-            <svelte:component this={screen.component} height={screen.height} />
+            <svelte:component this={screen.component} height={screen.height} lookup={screen.raw} />
           {:else if screen.name === 'tx'}
             <svelte:component this={screen.component} txid={screen.txid} />
+          {:else if screen.name === 'address'}
+            <svelte:component this={screen.component} address={screen.address} />
+          {:else if screen.name === 'wallet'}
+            <svelte:component this={screen.component} key={screen.key} />
           {:else if screen.name === 'find'}
             <svelte:component this={screen.component} query={screen.query} />
           {:else}

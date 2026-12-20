@@ -940,11 +940,15 @@ pre,
   font-size: 20px;
   letter-spacing: -0.02em;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .brand-tagline {
   font-size: 13px;
   color: var(--muted);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .desktop-nav {
   display: flex;
@@ -994,6 +998,60 @@ pre,
 }
 .desktop-nav + .header-tools {
   margin-left: 4px;
+}
+.header-search {
+  flex: 1 1 280px;
+  min-width: 240px;
+  max-width: 420px;
+}
+.header-inner:has(.header-search) {
+  flex-wrap: wrap;
+  row-gap: 10px;
+}
+.header-inner:has(.header-search) .brand {
+  flex: 0 0 auto;
+  max-width: none;
+}
+.header-inner:has(.header-search) .header-search {
+  flex: 1 1 320px;
+  min-width: min(100%, 280px);
+  max-width: none;
+}
+.header-inner:has(.header-search) .header-tools {
+  margin-left: auto;
+}
+.header-inner:has(.header-search) .desktop-nav {
+  order: 5;
+  flex: 1 1 100%;
+  width: 100%;
+  margin-left: 0;
+  justify-content: space-evenly;
+}
+.header-search .tracking {
+  gap: 0;
+}
+.header-search .tracking small:empty {
+  display: none;
+}
+.header-search .tracking small.invalid {
+  margin-top: 6px;
+}
+.tracking.compact .tracking-field {
+  min-height: 44px;
+  padding: 4px 4px 4px 12px;
+}
+.tracking.compact .tracking-field input {
+  min-width: 0;
+}
+.tracking.compact .btn {
+  min-height: 36px;
+  padding-inline: 14px;
+}
+.search-compact-icon {
+  color: var(--muted);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
 }
 .price-chip {
   display: inline-flex;
@@ -2010,6 +2068,9 @@ a.truck-card:active {
   align-items: center;
   padding: 4px 0 2px;
 }
+.depot-hero.solo {
+  grid-template-columns: minmax(0, 1fr);
+}
 .depot-hero h1 {
   margin-bottom: 10px;
   line-height: 1.06;
@@ -2207,6 +2268,15 @@ a.truck-card:active {
   .desktop-nav + .header-tools { margin-left: auto; }
   .desktop-nav { order: 3; width: 100%; justify-content: space-evenly; }
   .nav-link { padding-inline: 7px; }
+  .header-inner:has(.header-search) .header-search {
+    flex: 1 1 100%;
+    min-width: 100%;
+    max-width: none;
+    order: 3;
+  }
+  .header-inner:has(.header-search) .desktop-nav {
+    order: 4;
+  }
 }
 .waiting-line {
   display: inline-flex;
@@ -5462,5 +5532,65 @@ a.neighbour:hover {
   }
   * {
     scroll-behavior: auto !important;
+  }
+}
+
+.holdings-page {
+  display: grid;
+  gap: 16px;
+}
+.holdings-hero {
+  display: grid;
+  gap: 10px;
+}
+.holdings-kicker {
+  margin: 0;
+  color: var(--muted);
+  font-weight: 700;
+}
+.holdings-id {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+.holdings-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.holdings-stats dt {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.holdings-stats dd {
+  margin: 4px 0 0;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.holdings-list {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+.holdings-row {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  text-decoration: none;
+  color: inherit;
+  background: var(--card);
+}
+.holdings-row:hover {
+  border-color: var(--kraft-edge);
+}
+.holdings-tiles .tile-value {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .holdings-stats {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

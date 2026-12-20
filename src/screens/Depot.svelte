@@ -9,13 +9,13 @@
   import { live } from '../lib/live';
   import { tierFor } from '../lib/market';
   import { isPhone } from '../lib/phone';
-  import { navigate } from '../lib/router';
   import { currentMarket, settings } from '../lib/store';
   import type { MempoolBlock, TxSummary } from '../lib/types';
   import { tierFeeLine } from '../lib/view';
 
   import DepotRoad from '../components/DepotRoad.svelte';
   import FeePlanner from '../components/FeePlanner.svelte';
+  import SearchBox from '../components/SearchBox.svelte';
   import Learn from '../components/Learn.svelte';
   import SavedParcels from '../components/SavedParcels.svelte';
   import HalvingCard from '../components/HalvingCard.svelte';
@@ -34,8 +34,6 @@
   let view: 'truck' | 'list' = 'truck';
   let animation: Anim = 'idle';
   let stage: { parcels: TruckParcel[]; nTx: number; blockVSize: number; height: number | null } | null = null;
-  let trackingId = '';
-  let invalidId = false;
   let inspected: InspectedParcel | null = null;
   let feeSection: HTMLElement;
 
@@ -44,18 +42,6 @@
     feeSection.scrollIntoView({ block: 'start' });
   }
 
-  function clearTrack() {
-    trackingId = '';
-    invalidId = false;
-  }
-
-  function track() {
-    const raw = trackingId.trim().toLowerCase();
-    const urlMatch = raw.match(/(?:^|\/tx\/)([0-9a-f]{64})(?:[?#/]|$)/);
-    const id = urlMatch ? urlMatch[1] : raw;
-    invalidId = !/^[0-9a-f]{64}$/.test(id);
-    if (!invalidId && !$liveState.exampleMode) navigate(`/tx/${id}`);
-  }
   let leaveTimer: ReturnType<typeof setTimeout> | null = null;
   let enterTimer: ReturnType<typeof setTimeout> | null = null;
   let lastSeq = -1;
@@ -191,7 +177,7 @@
   $: biggest = sortedKnown.slice(0, 5);
   $: queueBlocks = projected.slice(1, 4);
   $: moreTrucks = Math.max(0, projected.length - 4);
-  $: latestBlocks = $liveState.recentBlocks.slice(0, 5);
+  $: latestBlocks = $liveState.recentBlocks.slice(0, $isPhone ? 5 : 8);
 
   $: tierMix = (() => {
     const list = stage?.parcels ?? [];
@@ -240,28 +226,14 @@
 </script>
 
 <div class="depot">
-  <section class="depot-hero">
+  <section class="depot-hero" class:solo={!$isPhone}>
     <div>
       <h1>{COPY.depot.headline} <span>{COPY.depot.headlineSecond}</span></h1>
       <p>{COPY.depot.paragraph}</p>
     </div>
-    <form class="tracking" on:submit|preventDefault={track}>
-      <label for="tracking-id"><Icon name="search" size={18} />{COPY.depot.track}</label>
-      <div class="tracking-field">
-        <input id="tracking-id" bind:value={trackingId} on:input={() => (invalidId = false)}
-          placeholder={COPY.depot.trackPlaceholder} aria-invalid={invalidId} aria-describedby="track-note"
-          autocomplete="off" autocapitalize="none" spellcheck="false" disabled={$liveState.exampleMode} />
-        {#if trackingId && !$liveState.exampleMode}
-          <button class="track-clear" type="button" on:click={clearTrack} aria-label={COPY.common.clear}>
-            <Icon name="close" size={16} />
-          </button>
-        {/if}
-        <button class="btn" type="submit" disabled={$liveState.exampleMode}>{COPY.depot.trackAction}</button>
-      </div>
-      <small id="track-note" class:invalid={invalidId} aria-live="polite">
-        {$liveState.exampleMode ? COPY.depot.trackExample : invalidId ? COPY.depot.trackError : COPY.depot.trackPrivacy}
-      </small>
-    </form>
+    {#if $isPhone}
+      <SearchBox />
+    {/if}
   </section>
 
   <SavedParcels />

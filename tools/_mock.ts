@@ -74,6 +74,73 @@ export async function installFixtureRoutes(context: BrowserContext, hooks: MockH
   const blockByHash = new Map<string, any>(blocks.map((b) => [b.id, b]));
   const unhandled: string[] = [];
 
+  const txsForAddress = (addr: string) =>
+    txs.filter((tx) =>
+      (tx.vout ?? []).some((o: any) => o.scriptpubkey_address === addr) ||
+      (tx.vin ?? []).some((v: any) => v.prevout?.scriptpubkey_address === addr),
+    );
+
+  const addressInfo = (addr: string) => {
+    let fundedCount = 0;
+    let fundedSum = 0;
+    let spentCount = 0;
+    let spentSum = 0;
+    const seen = new Set<string>();
+    for (const tx of txs) {
+      let touched = false;
+      for (const o of tx.vout ?? []) {
+        if (o.scriptpubkey_address === addr) {
+          fundedCount += 1;
+          fundedSum += o.value ?? 0;
+          touched = true;
+        }
+      }
+      for (const v of tx.vin ?? []) {
+        if (v.prevout?.scriptpubkey_address === addr) {
+          spentCount += 1;
+          spentSum += v.prevout.value ?? 0;
+          touched = true;
+        }
+      }
+      if (touched) seen.add(tx.txid);
+    }
+    return {
+      address: addr,
+      chain_stats: {
+        funded_txo_count: fundedCount,
+        funded_txo_sum: fundedSum,
+        spent_txo_count: spentCount,
+        spent_txo_sum: spentSum,
+        tx_count: seen.size,
+      },
+      mempool_stats: {
+        funded_txo_count: 0,
+        funded_txo_sum: 0,
+        spent_txo_count: 0,
+        spent_txo_sum: 0,
+        tx_count: 0,
+      },
+    };
+  };
+
+  const utxosForAddress = (addr: string) => {
+    const spent = new Set<string>();
+    for (const tx of txs) {
+      for (const vin of tx.vin ?? []) {
+        if (vin.txid) spent.add(`${vin.txid}:${vin.vout}`);
+      }
+    }
+    const utxos: any[] = [];
+    for (const tx of txs) {
+      (tx.vout ?? []).forEach((out: any, vout: number) => {
+        if (out.scriptpubkey_address === addr && !spent.has(`${tx.txid}:${vout}`)) {
+          utxos.push({ txid: tx.txid, vout, value: out.value, status: tx.status });
+        }
+      });
+    }
+    return utxos;
+  };
+
   const handler = async (route: Route) => {
     const reqUrl = route.request().url();
     let url: URL;
@@ -165,6 +232,31 @@ export async function installFixtureRoutes(context: BrowserContext, hooks: MockH
       if (m) {
         const tx = txById.get(m[1]);
         return tx ? json(route, tx.status) : json(route, { error: 'not found' }, 404);
+      }
+      m = /^\/api\/block\/([0-9a-f]{64})$/.exec(path);
+      if (m) {
+        const b = blockByHash.get(m[1]);
+        if (!b) return json(route, { error: 'not found' }, 404);
+        return json(route, b);
+      }
+      m = /^\/api\/address\/([^/]+)$/.exec(path);
+      if (m) {
+        const addr = decodeURIComponent(m[1]);
+        return json(route, addressInfo(addr));
+      }
+      m = /^\/api\/address\/([^/]+)\/txs(?:\/chain\/([0-9a-f]{64}))?$/.exec(path);
+      if (m) {
+        const addr = decodeURIComponent(m[1]);
+        const list = txsForAddress(addr);
+        const after = m[2];
+        if (!after) return json(route, list.slice(0, 25));
+        const idx = list.findIndex((tx) => tx.txid === after);
+        return json(route, idx >= 0 ? list.slice(idx + 1, idx + 26) : []);
+      }
+      m = /^\/api\/address\/([^/]+)\/utxo$/.exec(path);
+      if (m) {
+        const addr = decodeURIComponent(m[1]);
+        return json(route, utxosForAddress(addr));
       }
       m = /^\/api\/tx\/([0-9a-f]{64})\/outspends$/.exec(path);
       if (m) {

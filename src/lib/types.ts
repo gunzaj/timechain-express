@@ -130,6 +130,32 @@ export interface AddressStats {
   fundedTxoCount: number;
 }
 
+export interface AddressChainStats {
+  fundedTxoCount: number;
+  fundedTxoSum: number;
+  spentTxoCount: number;
+  spentTxoSum: number;
+  txCount: number;
+}
+
+export interface AddressInfo {
+  address: string;
+  chain: AddressChainStats;
+  mempool: AddressChainStats;
+}
+
+export interface AddressUtxo {
+  txid: string;
+  vout: number;
+  value: number;
+  status?: TxStatus;
+}
+
+export interface AddressUtxoResult {
+  utxos: AddressUtxo[];
+  unavailable: boolean;
+}
+
 export interface HistoricalPriceResult {
   price: number; // 0 means no price on record
 }
