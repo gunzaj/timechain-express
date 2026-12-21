@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="en" data-theme="posthog">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; script-src 'self'; object-src 'none'; base-uri 'self'"
+    />
+    <link rel="icon" type="image/svg+xml" href="../truck.svg" />
+    <title>Timechain Express | 5-Style Redesign Prototype</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <!-- Unobtrusive floating Theme Switcher bar -->
+    <aside class="proto-bar" aria-label="Prototype theme and screen switcher">
+      <div class="proto-bar-inner">
+        <div class="proto-group" role="tablist" aria-label="Design system themes">
+          <span class="proto-label">Style</span>
+          <button class="proto-tab" type="button" role="tab" data-set-theme="current" aria-selected="false">
+            <kbd>0</kbd><span>Current</span>
+          </button>
+          <button class="proto-tab is-active" type="button" role="tab" data-set-theme="posthog" aria-selected="true">
+            <kbd>1</kbd><span>PostHog</span>
+          </button>
+          <button class="proto-tab" type="button" role="tab" data-set-theme="iris" aria-selected="false">
+            <kbd>2</kbd><span>Iris Pay</span>
+          </button>
+          <button class="proto-tab" type="button" role="tab" data-set-theme="editorial" aria-selected="false">
+            <kbd>3</kbd><span>Warm Editorial</span>
+          </button>
+          <button class="proto-tab" type="button" role="tab" data-set-theme="titanium" aria-selected="false">
+            <kbd>4</kbd><span>Titanium Deck</span>
+          </button>
+          <button class="proto-tab" type="button" role="tab" data-set-theme="mailchimp" aria-selected="false">
+            <kbd>5</kbd><span>Mailchimp</span>
+          </button>
+        </div>
+
+        <div class="proto-group proto-screens" role="tablist" aria-label="Screen filter">
+          <span class="proto-label">View</span>
+          <button class="proto-screen-btn is-active" type="button" role="tab" data-set-screen="all" aria-selected="true">All 4</button>
+          <button class="proto-screen-btn" type="button" role="tab" data-set-screen="depot" aria-selected="false">Depot</button>
+          <button class="proto-screen-btn" type="button" role="tab" data-set-screen="parcel" aria-selected="false">Parcel</button>
+          <button class="proto-screen-btn" type="button" role="tab" data-set-screen="timemachine" aria-selected="false">Time Machine</button>
+          <button class="proto-screen-btn" type="button" role="tab" data-set-screen="milestones" aria-selected="false">Milestones</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Timechain Express Application Chrome -->
+    <div class="app-shell">
+      <header class="site-header">
+        <div class="header-inner">
+          <a class="brand" href="#screen-depot" data-jump-screen="depot">
+            <span class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 28 28" width="22" height="22" fill="none">
+                <rect x="2" y="7" width="14" height="12" rx="2" fill="currentColor" opacity="0.18" stroke="currentColor" stroke-width="2" />
+                <path d="M16 11h5l3 4v4h-8v-8Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+                <circle cx="7.5" cy="21" r="2.2" fill="currentColor" />
+                <circle cx="20.5" cy="21" r="2.2" fill="currentColor" />
+              </svg>
+            </span>
+            <span class="brand-text">
+              <span class="brand-name">Timechain Express</span>
+              <span class="brand-tag">Bitcoin blocks, explained as delivery trucks</span>
+            </span>
+          </a>
+
+          <nav class="site-nav" aria-label="Main">
+            <a class="nav-item is-active" href="#screen-depot" data-nav-screen="depot">Depot</a>
+            <a class="nav-item" href="#screen-parcel" data-nav-screen="parcel">Parcel</a>
+            <a class="nav-item" href="#screen-timemachine" data-nav-screen="timemachine">Time machine</a>
+            <a class="nav-item" href="#screen-milestones" data-nav-screen="milestones">Milestones</a>
+            <a class="nav-item nav-extra" href="#screen-depot" data-nav-screen="all">All screens</a>
+          </nav>
+
+          <div class="header-meta">
+            <span class="meta-price"><span class="meta-label">BTC</span> <strong class="mono">$96,420</strong></span>
+            <span class="meta-live"><span class="live-dot" aria-hidden="true"></span><span>Live</span></span>
+            <button class="meta-settings" type="button" aria-label="Settings">
+              <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <circle cx="10" cy="10" r="3" />
+                <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" stroke-linecap="round" />
+              </svg>
+              <span>Settings</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Universal Search Bar -->
+        <div class="search-strip">
+          <form class="universal-search" id="prototype-search" novalidate>
+            <label class="sr-only" for="site-search">Search for a parcel, address, XPUB, or truck</label>
+            <svg class="search-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+              <circle cx="9" cy="9" r="5.5" />
+              <path d="M13.4 13.4L17 17" stroke-linecap="round" />
+            </svg>
+            <input
+              id="site-search"
+              type="search"
+              placeholder="Parcel, address, XPUB, truck"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button class="btn-primary search-submit" type="submit">Search</button>
+          </form>
+          <p class="search-hint" id="search-feedback">Try #980910, a parcel ID, a Bitcoin address, or an account XPUB.</p>
+        </div>
+      </header>
+
+      <main class="main-content" id="main-content">
+        <!-- ============================================================
+             SCREEN 1: DEPOT & TRUCK
+             ============================================================ -->
+        <section class="screen-section" id="screen-depot" data-screen="depot" aria-labelledby="depot-heading">
+          <div class="screen-eyebrow">
+            <span class="eyebrow-code">01 / DEPOT &amp; TRUCK</span>
+            <span class="eyebrow-theme-name" data-theme-caption>PostHog: Playful Editorial + Hairline Data Panels</span>
+          </div>
+
+          <div class="depot-hero">
+            <div class="depot-hero-copy">
+              <h1 id="depot-heading">
+                <span class="hero-line-1">Every payment is a parcel.</span>
+                <span class="hero-line-2">Every block is a truck.</span>
+              </h1>
+              <p class="hero-lead">
+                A truck leaves about every 10 minutes, on average. Miners usually pick parcels that pay more per unit of space first.
+              </p>
+            </div>
+            <div class="depot-stats-strip">
+              <div class="stat-cell">
+                <span class="stat-label">Latest truck</span>
+                <span class="stat-value mono saffron-anchor">#980,910</span>
+                <span class="stat-sub">Confirmed 3 mins ago</span>
+              </div>
+              <div class="stat-cell">
+                <span class="stat-label">Waiting at depot</span>
+                <span class="stat-value mono">2,847</span>
+                <span class="stat-sub">parcels queued</span>
+              </div>
+              <div class="stat-cell">
+                <span class="stat-label">Typical fee now</span>
+                <span class="stat-value mono">4 sat/vB</span>
+                <span class="stat-sub">about $0.54 for 140 vB</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="depot-grid">
+            <!-- Truck Stage Panel -->
+            <article class="panel truck-panel">
+              <div class="panel-head">
+                <div class="panel-head-left">
+                  <div class="truck-title-row">
+                    <h2>Truck <span class="mono">#980,910</span></h2>
+                    <span class="status-tag status-confirmed">Confirmed · Foundry USA</span>
+                  </div>
+                  <p class="panel-sub">2,847 parcels carried · 100% full · 1.68 MB</p>
+                </div>
+                <div class="view-switch" role="tablist" aria-label="Truck display mode">
+                  <button class="view-switch-btn is-active" type="button" data-truck-view="truck" aria-selected="true">Truck view</button>
+                  <button class="view-switch-btn" type="button" data-truck-view="list" aria-selected="false">List view</button>
+                </div>
+              </div>
+
+              <div class="fullness-bar" aria-label="Truck capacity 100 percent full">
+                <span class="fullness-seg seg-cheap" style="width: 24%"></span>
+                <span class="fullness-seg seg-normal" style="width: 48%"></span>
+                <span class="fullness-seg seg-rushed" style="width: 28%"></span>
+              </div>
+
+              <!-- Horizontal Illustrated Truck Cross-Section (Always Daylight Light Mode) -->
+              <div class="truck-stage" id="truck-stage-view">
+                <svg
+                  class="truck-svg"
+                  viewBox="0 0 900 360"
+                  role="group"
+                  aria-label="Truck 980,910 cross-section carrying 2,847 parcels at 100 percent capacity"
+                  preserveAspectRatio="xMidYMid meet"
+                >
+                  <defs>
+                    <pattern id="proto-hatch" width="11" height="11" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                      <rect width="11" height="11" fill="#f2e7d2" />
+                      <line x1="0" y1="0" x2="0" y2="11" stroke="#d5bc92" stroke-width="2.2" />
+                    </pattern>
+                    <linearGradient id="proto-cargo" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0" stop-color="#fbf1de" />
+                      <stop offset="1" stop-color="#f0e1c5" />
+                    </linearGradient>
+                    <linearGradient id="proto-cab" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0" stop-color="#ffb45b" />
+                      <stop offset="0.55" stop-color="#ff8b32" />
+                      <stop offset="1" stop-color="#e95c20" />
+                    </linearGradient>
+                    <linearGradient id="proto-glass" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0" stop-color="#9bd2d7" />
+                      <stop offset="1" stop-color="#42627b" />
+                    </linearGradient>
+                    <linearGradient id="proto-road" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0" stop-color="#f5efe3" />
+                      <stop offset="1" stop-color="#ebe1cd" />
+                    </linearGradient>
+                    <linearGradient id="proto-sky" x2="0" y2="1">
+                      <stop offset="0" stop-color="#cfe8f4" />
+                      <stop offset="0.85" stop-color="#f7f1e3" />
+                    </linearGradient>
+                  </defs>
+
+                  <!-- Daylight Sky & Hills -->
+                  <g aria-hidden="true">
+                    <rect width="900" height="325" fill="url(#proto-sky)" />
+                    <circle cx="88" cy="66" r="46" fill="#fff7d8" opacity="0.7" />
+                    <circle cx="88" cy="66" r="32" fill="#ffb451" />
+                    <path d="M0 92h31a19 19 0 0 1 36-8q17-5 24 12H0zM717 78q4-14 25-13c5-29 49-32 59-5q23-4 31 18zM851 42q5-12 16-10 10-24 33-14v24z" fill="#fffdf3" />
+                    <path d="M129 65q6-2 10 5 2-7 9-8m3-17q5-1 9 4 2-6 8-7" stroke="#516375" stroke-width="2.4" fill="none" stroke-linecap="round" />
+                    <path d="M0 115Q82 162 153 106T332 115L560 166Q721 49 807 137L900 96V325H0Z" fill="#b7d2d9" />
+                    <path d="M0 144Q68 116 178 188T395 161L694 203Q764 194 830 152T900 141V325H0Z" fill="#95b7a5" />
+                    <path d="M0 217Q138 186 237 244L675 265Q835 195 900 203V325H0Z" fill="#7da089" />
+                    <g fill="#4f7465">
+                      <path transform="translate(8 262) scale(1.1)" d="M-3 0v-16h-21l15-26h-10l14-23h-7L0-96l13 31H6l13 23H9l15 26H3V0z" />
+                      <path transform="translate(147 258) scale(0.78)" d="M-3 0v-16h-21l15-26h-10l14-23h-7L0-96l13 31H6l13 23H9l15 26H3V0z" />
+                      <path transform="translate(166 253) scale(1.2)" d="M-3 0v-16h-21l15-26h-10l14-23h-7L0-96l13 31H6l13 23H9l15 26H3V0z" />
+                      <path transform="translate(877 254) scale(1.05)" d="M-3 0v-16h-21l15-26h-10l14-23h-7L0-96l13 31H6l13 23H9l15 26H3V0z" />
+                    </g>
+                    <!-- Road & Depot Building -->
+                    <path d="M0 267H900V360H0Z" fill="url(#proto-road)" />
+                    <path d="M0 275H900" stroke="#c8b89b" stroke-width="2" />
+                    <path d="M0 348H900" stroke="#c8b89b" stroke-width="4" stroke-dasharray="48 31" />
+                    <g stroke="#263749" stroke-width="3" stroke-linejoin="round">
+                      <path d="M17 268v-94l57-40 58 40v94z" fill="#fff0cf" />
+                      <path d="M8 178l66-49 67 49-6 8-61-44-60 44z" fill="#e87537" />
+                      <path d="M32 267v-60h51v60" fill="#caa879" />
+                      <path d="M33 218h49m-49 12h49m-49 12h49m-49 12h49" opacity="0.48" stroke-width="2" />
+                      <path d="M95 207h24v24H95z" fill="#b3d6df" />
+                      <path d="M107 207v24m-12-12h24" stroke-width="2" />
+                      <rect x="37" y="170" width="75" height="24" rx="4" fill="#263749" />
+                      <text x="74.5" y="187" text-anchor="middle" font-family="Figtree, sans-serif" font-weight="800" font-size="13" letter-spacing="1.5" fill="#fff7e4" stroke="none">DEPOT</text>
+                      <rect x="92" y="253" width="31" height="26" rx="2" fill="#e3ae69" stroke-width="2.5" />
+                      <rect x="123" y="253" width="31" height="26" rx="2" fill="#e3ae69" stroke-width="2.5" />
+                      <rect x="112" y="227" width="31" height="26" rx="2" fill="#e3ae69" stroke-width="2.5" />
+                    </g>
+                  </g>
+
+                  <!-- Delivery Truck Body -->
+                  <g stroke="#1e2d40" stroke-width="5" stroke-linejoin="round">
+                    <ellipse cx="503" cy="328" rx="366" ry="10" fill="#1e2d40" opacity="0.14" stroke="none" />
+                    <rect x="187" y="272" width="649" height="24" rx="5" fill="#46566a" />
+                    <rect x="393" y="285" width="136" height="21" rx="6" fill="#a6b3b6" />
+                    <path d="M414 286v19m94-19v19" />
+                    <path d="M178 70v23m0 139v24" stroke="#e55131" stroke-width="11" stroke-linecap="round" />
+                    <!-- Truck Height Plate -->
+                    <rect x="366" y="13" width="134" height="27" rx="5" fill="#1e2d40" stroke="#ffe0ab" stroke-width="2.5" />
+                    <text x="433" y="31.5" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-weight="700" font-size="14" fill="#fff7e4" stroke="none">#980,910</text>
+                    <!-- Cargo Box -->
+                    <rect x="181" y="42" width="500" height="240" rx="10" fill="#ffe0ab" />
+                    <rect x="194" y="55" width="474" height="214" rx="2" fill="url(#proto-cargo)" stroke-width="3" />
+                    <path d="M193 50h476" stroke="#fff6de" stroke-width="4" />
+                    <path d="M196 275h468" stroke="#ee7336" stroke-dasharray="30 24" />
+                    <!-- Cab -->
+                    <rect x="720" y="97" width="43" height="16" rx="7" fill="#ffca63" />
+                    <path d="M694 292V129q0-22 22-22h54q21 0 32 22l29 61 17 7q12 5 12 20v75z" fill="url(#proto-cab)" />
+                    <path d="M700 202h151v9H700z" fill="#fff0cb" stroke="none" />
+                    <path d="M711 182v-48q0-9 9-9h48q13 0 19 14l22 48h-93q-5 0-5-5z" fill="url(#proto-glass)" />
+                    <path d="M746 128h16l-31 56h-16zm25 0 6 3-30 53h-7z" fill="#fff" opacity="0.34" stroke="none" />
+                    <path d="M776 129l13 56m7-9h20" />
+                    <rect x="808" y="154" width="14" height="28" rx="6" fill="#495970" stroke-width="4" />
+                    <path d="M722 223h15m93 1h28m-28 9h28" stroke-linecap="round" />
+                    <rect x="827" y="274" width="42" height="20" rx="5" fill="#c5ced0" />
+                    <rect x="837" y="245" width="23" height="18" rx="6" fill="#fff6c3" stroke-width="4" />
+                    <!-- Wheels -->
+                    <g transform="translate(278 306)" stroke="none" fill="#1e2d40">
+                      <circle r="36" />
+                      <circle r="28" fill="none" stroke="#445366" stroke-width="3" />
+                      <circle r="19" fill="#fff1d7" />
+                      <circle r="13" stroke="#788693" stroke-dasharray="1 9.21" stroke-linecap="round" stroke-width="3" fill="none" />
+                      <circle r="7" fill="#ff852e" stroke="#1e2d40" stroke-width="3" />
+                    </g>
+                    <g transform="translate(777 306)" stroke="none" fill="#1e2d40">
+                      <circle r="36" />
+                      <circle r="28" fill="none" stroke="#445366" stroke-width="3" />
+                      <circle r="19" fill="#fff1d7" />
+                      <circle r="13" stroke="#788693" stroke-dasharray="1 9.21" stroke-linecap="round" stroke-width="3" fill="none" />
+                      <circle r="7" fill="#ff852e" stroke="#1e2d40" stroke-width="3" />
+                    </g>
+                  </g>
+
+                  <!-- Interactive Cargo Parcels Inside Truck #980,910 -->
+                  <g class="cargo-parcels">
+                    <g class="cargo-box" tabindex="0" data-parcel-info="2,838 small parcels · 62.4% of truck · mixed fee tiers (2 to 5 sat/vB)">
+                      <rect x="198" y="59" width="224" height="206" rx="2" fill="url(#proto-hatch)" stroke="#8e6c3f" stroke-width="1.6" />
+                      <rect x="236" y="148" width="148" height="26" rx="4" fill="#fffdf8" stroke="#c8b48c" stroke-width="1.2" />
+                      <text x="310" y="165" text-anchor="middle" font-family="Figtree, sans-serif" font-weight="600" font-size="12.5" fill="#231c14">2,838 small parcels</text>
+                    </g>
+
+                    <g class="cargo-box" tabindex="0" data-parcel-info="Parcel #7f3c91a4 · 14.2% of truck · Rushed shipping (12.4 sat/vB · $1.75 fee)">
+                      <rect x="425" y="59" width="112" height="206" rx="2" fill="#a86328" stroke="#5f3410" stroke-width="1.8" />
+                      <rect x="454" y="150" width="54" height="20" rx="3" fill="#c9372c" />
+                      <text x="481" y="163.5" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-weight="700" font-size="10" fill="#ffffff">RUSHED</text>
+                    </g>
+
+                    <g class="cargo-box" tabindex="0" data-parcel-info="Parcel #3a8b02e1 · 8.9% of truck · Normal shipping (4.5 sat/vB · $0.92 fee)">
+                      <rect x="540" y="59" width="124" height="94" rx="2" fill="#d9ad6c" stroke="#7d5824" stroke-width="1.6" />
+                      <text x="602" y="110" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-weight="600" font-size="12" fill="#2e1e09">8.9%</text>
+                    </g>
+
+                    <g class="cargo-box" tabindex="0" data-parcel-info="Parcel #9d12ef77 · 5.1% of truck · Rushed shipping (10.1 sat/vB · $1.42 fee)">
+                      <rect x="540" y="156" width="60" height="109" rx="2" fill="#b46d2f" stroke="#5f3410" stroke-width="1.6" />
+                      <text x="570" y="214" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-weight="600" font-size="11" fill="#fff7e6">5.1%</text>
+                    </g>
+
+                    <g class="cargo-box" tabindex="0" data-parcel-info="Parcel #c401a9b2 · 4.6% of truck · Normal shipping (4.0 sat/vB · $0.54 fee)">
+                      <rect x="603" y="156" width="61" height="58" rx="2" fill="#d3a562" stroke="#7d5824" stroke-width="1.6" />
+                      <text x="633.5" y="189" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-weight="600" font-size="10.5" fill="#2e1e09">4.6%</text>
+                    </g>
+
+                    <g class="cargo-box" tabindex="0" data-parcel-info="Parcel #e72f60c3 · 2.6% of truck · Cheap shipping (1.8 sat/vB · $0.24 fee)">
+                      <rect x="603" y="217" width="31" height="48" rx="2" fill="#e8cfa0" stroke="#967441" stroke-width="1.5" />
+                    </g>
+
+                    <g class="cargo-box" tabindex="0" data-parcel-info="Parcel #51bb88d0 · 2.2% of truck · Normal shipping (3.6 sat/vB · $0.48 fee)">
+                      <rect x="637" y="217" width="27" height="48" rx="2" fill="#cca05f" stroke="#7d5824" stroke-width="1.5" />
+                    </g>
+                  </g>
+                </svg>
+
+                <div class="truck-inspector mono" id="truck-inspector">
+                  Hover or tap any parcel inside Truck #980,910 to inspect its space and fee tier.
+                </div>
+              </div>
+
+              <!-- Optional List View -->
+              <div class="truck-list-view" id="truck-list-view" hidden>
+                <div class="ledger-table">
+                  <div class="ledger-row ledger-head">
+                    <span>Parcel ID</span>
+                    <span>Space</span>
+                    <span>Fee tier</span>
+                    <span class="align-right">Rate</span>
+                  </div>
+                  <div class="ledger-row">
+                    <span class="mono">7f3c91a4...d82e</span>
+                    <span class="mono">14.2%</span>
+                    <span>Rushed</span>
+                    <span class="mono align-right">12.4 sat/vB</span>
+                  </div>
+                  <div class="ledger-row">
+                    <span class="mono">3a8b02e1...44c9</span>
+                    <span class="mono">8.9%</span>
+                    <span>Normal</span>
+                    <span class="mono align-right">4.5 sat/vB</span>
+                  </div>
+                  <div class="ledger-row">
+                    <span class="mono">9d12ef77...11b0</span>
+                    <span class="mono">5.1%</span>
+                    <span>Rushed</span>
+                    <span class="mono align-right">10.1 sat/vB</span>
+                  </div>
+                  <div class="ledger-row">
+                    <span class="mono">c401a9b2...8e0a</span>
+                    <span class="mono">4.6%</span>
+                    <span>Normal</span>
+                    <span class="mono align-right">4.0 sat/vB</span>
+                  </div>
+                </div>
+              </div>
+
+              <p class="panel-footnote">
+                Larger boxes take more space on the truck. Darker boxes paid more per unit of space to leave sooner.
+              </p>
+            </article>
+
+            <!-- Fee Tiers Sidebar Panel -->
+            <aside class="panel tiers-panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Fee tiers right now</h2>
+                  <p class="panel-sub">Shades are relative to today's market. Normal shipping is about 4 sat/vB ($0.54).</p>
+                </div>
+              </div>
+
+              <div class="tier-list">
+                <div class="tier-item">
+                  <span class="tier-swatch swatch-cheap" aria-hidden="true"></span>
+                  <div class="tier-body">
+                    <div class="tier-top">
+                      <strong>Cheap</strong>
+                      <span class="mono tier-rate">1 to 2 sat/vB</span>
+                    </div>
+                    <p>Paid less than the usual price. May wait a few trucks.</p>
+                  </div>
+                </div>
+
+                <div class="tier-item">
+                  <span class="tier-swatch swatch-normal" aria-hidden="true"></span>
+                  <div class="tier-body">
+                    <div class="tier-top">
+                      <strong>Normal</strong>
+                      <span class="mono tier-rate">3 to 7 sat/vB</span>
+                    </div>
+                    <p>About the usual price. Usually loaded within one or two trucks.</p>
+                  </div>
+                </div>
+
+                <div class="tier-item">
+                  <span class="tier-swatch swatch-rushed" aria-hidden="true"></span>
+                  <div class="tier-body">
+                    <div class="tier-top">
+                      <strong>Rushed</strong>
+                      <span class="mono tier-rate">8+ sat/vB</span>
+                    </div>
+                    <p>Paid at least double the usual price to leave on the next truck.</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="tier-estimate-box">
+                <span class="stat-label">Typical 140 vB payment</span>
+                <div class="tier-estimate-row">
+                  <strong class="mono">$0.54</strong>
+                  <span class="tier-estimate-note">560 sats · next 2 trucks</span>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- ============================================================
+             SCREEN 2: PARCEL
+             ============================================================ -->
+        <section class="screen-section" id="screen-parcel" data-screen="parcel" aria-labelledby="parcel-heading">
+          <div class="screen-eyebrow">
+            <span class="eyebrow-code">02 / PARCEL</span>
+            <span class="eyebrow-meta mono">tx 7f3c91a4...d82e · Truck #980,910</span>
+          </div>
+
+          <article class="panel parcel-panel">
+            <div class="panel-head parcel-head">
+              <div>
+                <div class="parcel-kicker">
+                  <span class="parcel-kind">Ordinary payment</span>
+                  <span class="parcel-conf">High confidence</span>
+                </div>
+                <h2 id="parcel-heading">Parcel <span class="mono">7f3c91a4...d82e</span></h2>
+              </div>
+              <div class="action-row">
+                <button class="btn-secondary" type="button" id="copy-tx-btn">Copy ID</button>
+                <button class="btn-primary" type="button">Pin parcel</button>
+              </div>
+            </div>
+
+            <!-- Plain-English Sentence -->
+            <div class="sentence-block">
+              <p class="plain-sentence">
+                Someone sent
+                <span class="hl-amount saffron-anchor">0.4250 BTC</span>
+                <span class="hl-fiat">(about $40,979)</span>
+                to
+                <span class="hl-recipients">1 recipient</span>,
+                paid a
+                <span class="hl-fee">0.00001820 BTC</span>
+                fee (about $1.75), and kept
+                <span class="hl-change">0.17498180 BTC</span>
+                as change.
+              </p>
+              <p class="sentence-meta mono">
+                147 vB · 12.4 sat/vB · 2 inputs · 2 outputs · Confirmed in Truck #980,910
+              </p>
+            </div>
+
+            <!-- 4-Part Breakdown (Restyled natively per theme; pastel boxes ONLY in Theme 0 Current) -->
+            <div class="breakdown-grid" aria-label="Four-part parcel breakdown">
+              <div class="breakdown-cell cell-amount">
+                <span class="cell-label"><i class="cell-dot dot-amount" aria-hidden="true"></i>Amount sent</span>
+                <span class="cell-value mono saffron-anchor">0.4250 BTC</span>
+                <span class="cell-sub">about $40,979 · sent to recipient</span>
+              </div>
+              <div class="breakdown-cell cell-fee">
+                <span class="cell-label"><i class="cell-dot dot-fee" aria-hidden="true"></i>Fee</span>
+                <span class="cell-value mono">$1.75</span>
+                <span class="cell-sub mono">1,820 sats · 12.4 sat/vB</span>
+              </div>
+              <div class="breakdown-cell cell-recipients">
+                <span class="cell-label"><i class="cell-dot dot-recipients" aria-hidden="true"></i>Recipients</span>
+                <span class="cell-value mono">1</span>
+                <span class="cell-sub">Native SegWit address</span>
+              </div>
+              <div class="breakdown-cell cell-change">
+                <span class="cell-label"><i class="cell-dot dot-change" aria-hidden="true"></i>Change</span>
+                <span class="cell-value mono">0.17498180 BTC</span>
+                <span class="cell-sub">likely returned to sender</span>
+              </div>
+            </div>
+
+            <!-- Visual Stamps Bar -->
+            <div class="stamps-section">
+              <div class="stamps-copy">
+                <h3>Delivery stamps</h3>
+                <p>Each truck built on top of Truck #980,910 adds one more stamp. Six stamps is the common milestone for settled delivery.</p>
+              </div>
+              <div class="stamps-visual" aria-label="6 of 6 delivery stamps, delivered">
+                <div class="stamp-track">
+                  <span class="stamp-dot is-filled" aria-hidden="true">✓</span>
+                  <span class="stamp-dot is-filled" aria-hidden="true">✓</span>
+                  <span class="stamp-dot is-filled" aria-hidden="true">✓</span>
+                  <span class="stamp-dot is-filled" aria-hidden="true">✓</span>
+                  <span class="stamp-dot is-filled" aria-hidden="true">✓</span>
+                  <span class="stamp-dot is-filled" aria-hidden="true">✓</span>
+                </div>
+                <span class="delivered-seal">DELIVERED · 6/6</span>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- ============================================================
+             SCREEN 3: TIME MACHINE
+             ============================================================ -->
+        <section class="screen-section" id="screen-timemachine" data-screen="timemachine" aria-labelledby="tm-heading">
+          <div class="screen-eyebrow">
+            <span class="eyebrow-code">03 / TIME MACHINE</span>
+            <span class="eyebrow-meta mono">Block #630,000 · 2020 Halving</span>
+          </div>
+
+          <div class="tm-grid">
+            <!-- Input Form -->
+            <article class="panel tm-form-panel">
+              <div class="panel-head">
+                <div>
+                  <h2 id="tm-heading">Find my block</h2>
+                  <p class="panel-sub">Pick a date, a time, and a timezone. We find the truck stamped closest to that moment.</p>
+                </div>
+              </div>
+
+              <form class="tm-form" id="tm-form" novalidate>
+                <div class="field-row">
+                  <label class="field">
+                    <span>Moment label (optional)</span>
+                    <input type="text" id="tm-name" value="Third Bitcoin Halving" />
+                  </label>
+                </div>
+                <div class="field-row field-row-3">
+                  <label class="field">
+                    <span>Date</span>
+                    <input class="mono" type="date" id="tm-date" value="2020-05-11" />
+                  </label>
+                  <label class="field">
+                    <span>Time</span>
+                    <input class="mono" type="time" id="tm-time" value="19:23" />
+                  </label>
+                  <label class="field">
+                    <span>Timezone</span>
+                    <select id="tm-tz">
+                      <option value="UTC" selected>UTC</option>
+                      <option value="Europe/Nicosia">Europe/Nicosia</option>
+                      <option value="America/New_York">America/New_York</option>
+                      <option value="Asia/Tokyo">Asia/Tokyo</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div class="quick-moments">
+                  <span class="quick-label">Jump to a milestone</span>
+                  <div class="quick-list">
+                    <button class="quick-btn" type="button" data-moment="genesis">Genesis (2009)</button>
+                    <button class="quick-btn" type="button" data-moment="pizza">Pizza Day (2010)</button>
+                    <button class="quick-btn is-selected" type="button" data-moment="halving2020">2020 Halving</button>
+                    <button class="quick-btn" type="button" data-moment="taproot">Taproot (2021)</button>
+                  </div>
+                </div>
+
+                <div class="action-row">
+                  <button class="btn-primary" type="submit">Find my block</button>
+                </div>
+              </form>
+            </article>
+
+            <!-- Keepsake Delivery Receipt -->
+            <article class="panel receipt-panel" aria-labelledby="receipt-title">
+              <div class="receipt-frame">
+                <div class="receipt-top">
+                  <div class="receipt-brand">
+                    <span class="receipt-kicker">KEEPSAKE DELIVERY RECEIPT</span>
+                    <h3 id="receipt-title">Third Bitcoin Halving</h3>
+                  </div>
+                  <span class="receipt-stamp">STAMPED ON CHAIN</span>
+                </div>
+
+                <div class="receipt-hero-block">
+                  <span class="receipt-block-label">Closest block mined</span>
+                  <div class="receipt-block-num mono saffron-anchor" id="receipt-block-num">Block #630,000</div>
+                  <div class="receipt-block-sub" id="receipt-block-sub">11 May 2020, 19:23:43 UTC · Driver: AntPool · 43 seconds after your moment</div>
+                </div>
+
+                <dl class="receipt-dl" id="receipt-dl">
+                  <div class="receipt-dl-row">
+                    <dt>Bitcoin price then</dt>
+                    <dd class="mono">$8,601</dd>
+                  </div>
+                  <div class="receipt-dl-row">
+                    <dt>Block reward</dt>
+                    <dd class="mono">6.25 BTC</dd>
+                  </div>
+                  <div class="receipt-dl-row">
+                    <dt>Parcels carried</dt>
+                    <dd class="mono">2,803</dd>
+                  </div>
+                  <div class="receipt-dl-row">
+                    <dt>Trucks since then</dt>
+                    <dd class="mono">350,910</dd>
+                  </div>
+                  <div class="receipt-dl-row">
+                    <dt>Block size</dt>
+                    <dd class="mono">1,316,541 bytes</dd>
+                  </div>
+                  <div class="receipt-dl-row">
+                    <dt>Coinbase note</dt>
+                    <dd class="mono">NYTimes 09/Apr/2020 With $2.3T Injection...</dd>
+                  </div>
+                </dl>
+
+                <div class="receipt-foot">
+                  <button class="btn-primary" type="button">Open truck #630,000</button>
+                  <button class="btn-secondary" type="button">Save keepsake card</button>
+                </div>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- ============================================================
+             SCREEN 4: MILESTONES
+             ============================================================ -->
+        <section class="screen-section" id="screen-milestones" data-screen="milestones" aria-labelledby="milestones-heading">
+          <div class="screen-eyebrow">
+            <span class="eyebrow-code">04 / MILESTONES</span>
+            <span class="eyebrow-meta mono">Halving Countdown &amp; Genesis Block</span>
+          </div>
+
+          <div class="milestones-grid">
+            <!-- Live Halving Countdown -->
+            <article class="panel halving-panel">
+              <div class="panel-head">
+                <div>
+                  <span class="milestone-tag">NEXT HALVING · EPOCH 5</span>
+                  <h2 id="milestones-heading">Halving countdown</h2>
+                </div>
+                <span class="mono halving-target">Block #1,050,000</span>
+              </div>
+
+              <div class="halving-big-row">
+                <span class="halving-big mono saffron-anchor">69,090</span>
+                <span class="halving-big-label">trucks left until the reward cuts in half</span>
+              </div>
+
+              <div class="halving-meter" role="progressbar" aria-valuenow="67" aria-valuemin="0" aria-valuemax="100" aria-label="67 percent of the way to the next halving">
+                <span class="halving-meter-fill" style="width: 67%"></span>
+              </div>
+
+              <div class="halving-meta-grid">
+                <div class="halving-meta-item">
+                  <span class="stat-label">Progress</span>
+                  <strong class="mono">67.1%</strong>
+                </div>
+                <div class="halving-meta-item">
+                  <span class="stat-label">Reward change</span>
+                  <strong class="mono">3.125 to 1.5625 BTC</strong>
+                </div>
+                <div class="halving-meta-item">
+                  <span class="stat-label">Estimated arrival</span>
+                  <strong class="mono">April 2028</strong>
+                </div>
+              </div>
+
+              <p class="panel-footnote">
+                Based on an average pace of 600 seconds per truck. The exact date moves slightly as mining pace changes.
+              </p>
+            </article>
+
+            <!-- Genesis Block Story Card -->
+            <article class="panel genesis-panel" aria-labelledby="genesis-title">
+              <div class="genesis-header">
+                <div>
+                  <span class="milestone-tag">BEGINNING · BLOCK #0</span>
+                  <div class="genesis-date mono">3 January 2009, 18:15:05 UTC</div>
+                </div>
+                <span class="genesis-postmark" aria-hidden="true">03 JAN<br />2009</span>
+              </div>
+
+              <h2 id="genesis-title">3 January 2009: The first truck</h2>
+
+              <p class="genesis-body">
+                Bitcoin's first block carried one parcel. It paid 50 new bitcoin to the driver, and its payment text quoted a newspaper headline about banks.
+              </p>
+
+              <blockquote class="genesis-quote">
+                "The Times 03/Jan/2009 Chancellor on brink of second bailout for banks"
+              </blockquote>
+
+              <div class="action-row">
+                <button class="btn-primary" type="button">Open truck #0</button>
+                <button class="btn-secondary" type="button">Open genesis parcel</button>
+              </div>
+            </article>
+          </div>
+        </section>
+      </main>
+
+      <footer class="site-footer">
+        <div class="footer-inner">
+          <p>Timechain Express is a free, personal educational project and is not financial advice.</p>
+          <p class="mono footer-meta">5-Style Redesign Prototype · Press keys 0 to 5 to compare styles</p>
+        </div>
+      </footer>
+    </div>
+
+    <script src="./app.js" defer></script>
+  </body>
+</html>
