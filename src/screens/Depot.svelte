@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import DepotBoard from '../components/DepotBoard.svelte';
   import DepotRoad from '../components/DepotRoad.svelte';
   import FeePlanner from '../components/FeePlanner.svelte';
   import Learn from '../components/Learn.svelte';
@@ -32,6 +33,9 @@
   let descending = true;
   let limit = 50;
   let parcels: Parcel[] = [];
+  let biggest: Parcel[] = [];
+  let board: DepotBoard;
+  let toys: HTMLDivElement;
   let selectedTxid = '';
   let tx: Tx | null = null;
   let loading = true;
@@ -56,6 +60,7 @@
     const id = ++request;
     const target: Block | null = block;
     parcels = [];
+    biggest = [];
     selectedTxid = '';
     tx = null;
     query = '';
@@ -72,10 +77,8 @@
         .sort((a, b) => b.vsize - a.vsize);
       loading = false;
       // The live summary is in block order; example fixtures can put coinbase anywhere.
-      const featured = $liveState.exampleMode
-        ? parcels.find(p => p.fee > 0)
-        : parcels.find(p => p.txid !== rows[0]?.txid);
-      if (featured) void select(featured.txid);
+      biggest = parcels.filter(p => $liveState.exampleMode ? p.fee > 0 : p.txid !== rows[0]?.txid).slice(0, 5);
+      if (biggest.length) void select(biggest[0].txid);
     } catch {
       if (id !== request) return;
       loading = false;
@@ -109,6 +112,11 @@
     order = key;
   }
 
+  function inspect(txid: string) {
+    if (tx?.txid !== txid) void select(txid);
+    toys.focus({ preventScroll: true });
+    toys.scrollIntoView({ block: 'start' });
+  }
 </script>
 
 {#if view === 'truck'}
@@ -125,6 +133,9 @@
         </button>
       {/each}
     </div>
+    <button class="departures-jump" on:click={() => board.showDepartures()}>
+      <Icon name="clock" size={16} /> {copy.departures} <Icon name="chevronDown" size={14} />
+    </button>
     <div class="switch">
       <button aria-pressed={view === 'truck'} on:click={() => view = 'truck'}>
         <Icon name="truck" size={16} /> {COPY.depot.truckView}
@@ -172,7 +183,7 @@
   {#if activeTier && block}
     <p class="caption" role="status">{copy.highlight(copy.tiers[activeTier], formatInt(block.height))}</p>
   {/if}
-  <div class="toys">
+  <div class="toys" bind:this={toys} tabindex="-1">
     {#if tx}
       <ParcelPass {tx} confirmations={stampCount(tx.status, block?.height)} />
     {:else}
@@ -189,6 +200,7 @@
     {/if}
     <FeePlanner bind:rate={meterRate} onadjust={() => filter = 'meter'} />
   </div>
+  <DepotBoard bind:this={board} {biggest} {loading} {loadError} {selectedTxid} oninspect={inspect} />
   <div class="extras">
     <SavedParcels />
     <Learn fullness={blockSize ? formatFullness(blockSize / BLOCK_CAPACITY_VB) : null}
@@ -207,6 +219,7 @@
     display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
   }
   .controls, .list-heading { justify-content: space-between; gap: 12px; }
+  .departures-jump { margin-left: auto; text-decoration: underline; text-underline-offset: 4px; }
   button {
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     padding: 8px 12px; background: transparent; font: inherit; font-weight: 650;
@@ -225,6 +238,7 @@
   .cheap { background: var(--tier-economy); }
   .caption { color: var(--ink-soft); font-size: 14px; text-align: center; margin: 12px 0 -10px; }
   .toys {
+    scroll-margin-top: 100px;
     margin-top: 24px; display: grid; grid-template-columns: minmax(0, 13fr) minmax(0, 7fr);
     gap: clamp(28px, 2.4vw, 32px);
   }
@@ -246,11 +260,15 @@
   th button, td button { padding: 8px 0; }
   tr.selected { background: var(--tier-normal-soft); }
   @media (max-width: 1023px) {
-    .toys { grid-template-columns: minmax(0, 1fr); }
+    .toys { grid-template-columns: minmax(0, 1fr); scroll-margin-top: 12px; }
+    .departures-jump { margin: 0; }
     .controls { justify-content: center; }
     .filters { justify-content: center; }
   }
   @media (max-width: 639px) {
+    .departures-jump { padding-inline: 0; min-height: 44px; }
+    .departures-jump :global(svg:first-child) { display: none; }
+    .switch button { padding-inline: 7px; gap: 4px; }
     .filters { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
     .filters button { min-height: 48px; flex-wrap: wrap; gap: 2px 6px; padding: 6px; }
     .filters span { width: 100%; }

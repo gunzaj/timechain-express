@@ -31,4 +31,13 @@ export const feeCopy = {
   unavailable: 'Could not load this truck’s parcels.',
   missing: 'Could not load this parcel.',
   retry: 'Try again',
+  departures: 'Latest trucks',
+  convoy: 'Full convoy',
+  inspect: (id: string) => `Inspect parcel ${id}`,
+  parcelSize: (size: string) => `${size} vB`,
+  feePaid: (fee: string) => `${fee} fee`,
+  projected: 'Projected loads · miners choose the final parcels.',
+  pooled: 'Remaining queue',
+  noForecast: 'No forecast beyond the next truck.',
+  moreTrucks: (count: number) => `At least ${count} more ${count === 1 ? 'truck' : 'trucks'} in line.`,
 };
