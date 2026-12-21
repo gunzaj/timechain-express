@@ -88,6 +88,8 @@
   let lookupSeq = 0;
 
   $: nerd = $settings.nerd;
+  let snapshotOpen = false;
+  $: snapshotOpen = nerd;
   $: today = unixToLocalParts(Math.floor(Date.now() / 1000), tz).date;
   $: [hours, minutes] = timeStr.split(':').map(Number);
   $: commonZones = [...new Set([deviceTz, ...COMMON_ZONES])];
@@ -487,7 +489,9 @@
             {/if}
             <div class="result-stamps">
               <div>{fillCopy(COPY.find.resultStampLocal, { date: momentStamp(result.winner.timestamp, resultTz), tz: resultTz })}</div>
-              <div class="muted">{fillCopy(COPY.find.resultStampUtc, { stamp: formatUtcStamp(result.winner.timestamp) })}</div>
+              {#if resultTz !== 'UTC'}
+                <div class="muted">{fillCopy(COPY.find.resultStampUtc, { stamp: formatUtcStamp(result.winner.timestamp) })}</div>
+              {/if}
             </div>
 
             {#if sparse}
@@ -522,7 +526,7 @@
               </div>
             </details>
             {#if stats}
-              <details class="snapshot" open={nerd}>
+              <details class="snapshot" bind:open={snapshotOpen}>
                 <summary>{TIME.snapshot}</summary>
                 <p class="hint">{fillCopy(TIME.context, { height: formatInt(result.winner.height), source: TIME.sources[result.source] })}</p>
                 <dl>

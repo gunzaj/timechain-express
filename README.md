@@ -13,16 +13,16 @@ third-party fonts or scripts.
 
 | Route | What it is |
 | --- | --- |
-| `#/` | **Depot**: the latest confirmed truck, next block forecast, searchable parcel list, Parcel Pass and Fee-O-Meter |
+| `#/` | **Depot**: latest confirmed truck, next truck and projected queue, searchable parcels, Parcel Pass, Fee-O-Meter, biggest parcels by virtual size, recent departures and halving countdown |
 | `#/convoy` | **Convoy**: recent trucks, newest first, with "Load older" paging |
 | `#/truck/:height` | **Truck**: one block drawn as a truck loaded with its parcels, plus plain-English fee and total sentences |
 | `#/tx/:txid` | **Parcel**: one transaction, its sentence, stamps, badges, technical details, and opt-in checks |
 | `#/address` | **Addresses & XPUBs**: paste a public address or extended public key, or try the samples |
 | `#/address/:address` | **Address**: holdings, received and sent totals, recent parcels, and unspent pieces |
 | `#/wallet/:xpub` | **XPUB**: derive account addresses in the browser and add up their holdings |
-| `#/find` | **Time Machine**: find the truck closest to a date and time; share a link or download a 900x1200 portrait or 1200x675 landscape keepsake |
+| `#/find` | **Time Machine**: find the closest truck, expand nearby blocks or historical details, and share or download a 900x1200 portrait or 1200x675 landscape keepsake |
 | `#/types` | **Parcel types**: the 20 parcel kinds the classifier knows, with real examples |
-| `#/story` | **Milestones**: the halving countdown and ten stories from Bitcoin's history, each checked against the chain |
+| `#/story` | **Milestones**: the halving countdown and ten verified stories along a road with pausable traffic. Vehicles stay still with reduced motion enabled. |
 | `#/about` | **About**: sources, limits, privacy, and plain-English caveats |
 
 On phones the header tabs scroll sideways. Swipe the road to see the loading truck on the left and earlier trucks on the right.
