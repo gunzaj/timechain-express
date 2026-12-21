@@ -7,6 +7,8 @@ export const TIME = {
   preview: 'Your keepsake starts here',
   previewBody: 'Choose a moment or try a historic preset to print your own illustrated card.',
   closest: 'Closest block by timestamp',
+  openTruck: 'Open truck',
+  explorer: 'View on mempool.space',
   why: 'How we chose this block',
   method: 'We compare the time written on each nearby block with your moment, looking both before and after. The smallest gap wins. A tie goes to the earlier timestamp, then the lower block number.',
   previous: 'Previous height',

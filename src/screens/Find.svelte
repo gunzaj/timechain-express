@@ -399,7 +399,7 @@
     </div>
   {:else}
     <div class="find-layout">
-      <div class="stack">
+      <div class="stack lookup">
         <form class="card find-form" on:submit={onSubmit}>
           <div class="field">
             <label for="find-name">{TIME.nameLabel}</label>
@@ -473,11 +473,111 @@
           </div>
         </form>
 
-        {#if moments.length > 0}
-          <section class="card" aria-labelledby="saved-title">
-            <div class="card-head">
-              <h2 id="saved-title" style="font-size:20px">{COPY.find.savedTitle}</h2>
+        {#if result}
+          <section class="match" aria-labelledby="result-title">
+            <h2 id="result-title">{TIME.closest}</h2>
+            <div class="match-line">
+              <a class="result-block" href={`#/truck/${result.winner.height}`}>{fillCopy(COPY.find.resultBlock, { height: formatInt(result.winner.height) })}</a>
+              <span class="result-gap">{gapLabel(result.gapSeconds)}</span>
             </div>
+            {#if driver && driver !== COPY.truck.driverUnknown}
+              <div>
+                <span class="driver-badge">{fillCopy(COPY.truck.driverBadge, { driver })}</span>
+              </div>
+            {/if}
+            <div class="result-stamps">
+              <div>{fillCopy(COPY.find.resultStampLocal, { date: momentStamp(result.winner.timestamp, resultTz), tz: resultTz })}</div>
+              <div class="muted">{fillCopy(COPY.find.resultStampUtc, { stamp: formatUtcStamp(result.winner.timestamp) })}</div>
+            </div>
+
+            {#if sparse}
+              <p class="sparse-note">{COPY.find.sparse}</p>
+            {/if}
+
+            <details class="nearby">
+              <summary>{COPY.find.neighboursTitle}</summary>
+              <div class="neighbours">
+                {#if result.prior}
+                  <a class="neighbour" href={`#/truck/${result.prior.height}`}>
+                    <span class="neighbour-tag">{TIME.previous}</span>
+                    <span class="neighbour-block">{fillCopy(COPY.find.blockLink, { height: formatInt(result.prior.height) })}</span>
+                    <span class="neighbour-gap">{formatDateTimeLocal(result.prior.timestamp, resultTz)} ({resultTz})</span>
+                    <span class="neighbour-gap">{gapLabel(result.prior.timestamp - resultTs)}</span>
+                  </a>
+                {/if}
+                <a class="neighbour winner" href={`#/truck/${result.winner.height}`}>
+                  <span class="neighbour-tag">{COPY.find.winnerBadge}</span>
+                  <span class="neighbour-block">{fillCopy(COPY.find.blockLink, { height: formatInt(result.winner.height) })}</span>
+                  <span class="neighbour-gap">{formatDateTimeLocal(result.winner.timestamp, resultTz)} ({resultTz})</span>
+                  <span class="neighbour-gap">{gapLabel(result.gapSeconds)}</span>
+                </a>
+                {#if result.next}
+                  <a class="neighbour" href={`#/truck/${result.next.height}`}>
+                    <span class="neighbour-tag">{TIME.next}</span>
+                    <span class="neighbour-block">{fillCopy(COPY.find.blockLink, { height: formatInt(result.next.height) })}</span>
+                    <span class="neighbour-gap">{formatDateTimeLocal(result.next.timestamp, resultTz)} ({resultTz})</span>
+                    <span class="neighbour-gap">{gapLabel(result.next.timestamp - resultTs)}</span>
+                  </a>
+                {/if}
+              </div>
+            </details>
+            {#if stats}
+              <details class="snapshot" open={nerd}>
+                <summary>{TIME.snapshot}</summary>
+                <p class="hint">{fillCopy(TIME.context, { height: formatInt(result.winner.height), source: TIME.sources[result.source] })}</p>
+                <dl>
+                  <div>
+                    <dt>{TIME.price}</dt>
+                    <dd aria-live="polite">{resultPrice === undefined ? TIME.checking : priceLabel(resultPrice)}</dd>
+                  </div>
+                  <div><dt>{TIME.subsidy}</dt><dd>{subsidyLabel(result.winner.height)}</dd></div>
+                  <div>
+                    <dt>{TIME.since}</dt>
+                    <dd>
+                      {stats.since == null ? TIME.unavailable : formatInt(stats.since)}
+                      {#if stats.since != null}<small>{fillCopy(TIME.tip, { height: formatInt(result.tipHeight) })}</small>{/if}
+                    </dd>
+                  </div>
+                  <div><dt>{TIME.tx}</dt><dd>{stats.transactions == null ? TIME.unavailable : formatInt(stats.transactions)}</dd></div>
+                  <div><dt>{TIME.size}</dt><dd>{stats.bytes == null ? TIME.unavailable : fillCopy(TIME.bytes, { count: formatInt(stats.bytes) })}</dd></div>
+                  <div><dt>{TIME.difficulty}</dt><dd>{stats.difficulty ?? TIME.unavailable}</dd></div>
+                </dl>
+                {#if resultPrice !== undefined}
+                  <p class="hint">{resultPrice != null ? TIME.estimate : result.winner.timestamp < PRICE_START ? TIME.early : TIME.missing}</p>
+                {/if}
+                <p class="hint">{TIME.subsidyNote}</p>
+              </details>
+            {/if}
+
+            {#if nerd}
+              <div class="nerd-line">
+                {#if result.winner.mediantime != null}
+                  <div>{fillCopy(COPY.find.nerdMedianTime, { date: formatUtcStamp(result.winner.mediantime) })}</div>
+                {/if}
+                <div>{fillCopy(COPY.find.nerdUnix, { ts: result.winner.timestamp })}</div>
+              </div>
+            {/if}
+
+            <details>
+              <summary>{TIME.why}</summary>
+              <p>{fillCopy(COPY.find.compared, { count: result.compared })} {TIME.method}</p>
+              <p class="caveat">{COPY.find.caveat}</p>
+            </details>
+
+            <div class="result-actions">
+              <a class="btn" href={`#/truck/${result.winner.height}`}>{TIME.openTruck}</a>
+              <a
+                class="external"
+                href={`https://mempool.space/block/${result.winner.id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >{TIME.explorer}</a>
+            </div>
+          </section>
+        {/if}
+        {#if moments.length > 0}
+          <details class="saved">
+            <summary>{COPY.find.savedTitle} ({moments.length})</summary>
             <div class="saved-list">
               {#each moments as m (m.ts + '|' + m.tz)}
                 <div class="saved-item">
@@ -498,16 +598,13 @@
                 </div>
               {/each}
             </div>
-          </section>
-        {:else}
-          <section class="card">
-            <h2 style="font-size:20px">{COPY.find.savedTitle}</h2>
-            <p class="hint">{COPY.find.savedEmpty}</p>
-          </section>
+          </details>
+        {:else if !result}
+          <p class="hint">{COPY.find.savedEmpty}</p>
         {/if}
       </div>
 
-      <div class="stack">
+      <div class="stack output">
         {#if searching && !result}
           <div class="state-panel">
             <span class="spinner"></span>
@@ -581,110 +678,6 @@
             {#if copyError}<p class="form-error" role="alert">{COPY.find.copyFailed}</p>{/if}
             <p class="hint">{COPY.find.shareNote}</p>
           </section>
-
-          <section class="result-card" aria-labelledby="result-title">
-            <h2 id="result-title" style="font-size:21px">{TIME.closest}</h2>
-            <div>{fillCopy(COPY.find.localTimeNote, { date: momentStamp(resultTs, resultTz), tz: resultTz })}</div>
-            <div class="result-block">{fillCopy(COPY.find.resultBlock, { height: formatInt(result.winner.height) })}</div>
-            {#if driver && driver !== COPY.truck.driverUnknown}
-              <div>
-                <span class="driver-badge">{fillCopy(COPY.truck.driverBadge, { driver })}</span>
-              </div>
-            {/if}
-            <div class="result-gap">{gapLabel(result.gapSeconds)}</div>
-            <div class="result-stamps">
-              <div>{fillCopy(COPY.find.resultStampLocal, { date: momentStamp(result.winner.timestamp, resultTz), tz: resultTz })}</div>
-              <div class="muted">{fillCopy(COPY.find.resultStampUtc, { stamp: formatUtcStamp(result.winner.timestamp) })}</div>
-            </div>
-
-            {#if sparse}
-              <p class="sparse-note">{COPY.find.sparse}</p>
-            {/if}
-
-            {#if stats}
-              <section class="snapshot" aria-labelledby="snapshot-title">
-                <h3 id="snapshot-title">{TIME.snapshot}</h3>
-                <p class="hint">{fillCopy(TIME.context, { height: formatInt(result.winner.height), source: TIME.sources[result.source] })}</p>
-                <dl>
-                  <div>
-                    <dt>{TIME.price}</dt>
-                    <dd aria-live="polite">{resultPrice === undefined ? TIME.checking : priceLabel(resultPrice)}</dd>
-                  </div>
-                  <div><dt>{TIME.subsidy}</dt><dd>{subsidyLabel(result.winner.height)}</dd></div>
-                  <div>
-                    <dt>{TIME.since}</dt>
-                    <dd>
-                      {stats.since == null ? TIME.unavailable : formatInt(stats.since)}
-                      {#if stats.since != null}<small>{fillCopy(TIME.tip, { height: formatInt(result.tipHeight) })}</small>{/if}
-                    </dd>
-                  </div>
-                  <div><dt>{TIME.tx}</dt><dd>{stats.transactions == null ? TIME.unavailable : formatInt(stats.transactions)}</dd></div>
-                  <div><dt>{TIME.size}</dt><dd>{stats.bytes == null ? TIME.unavailable : fillCopy(TIME.bytes, { count: formatInt(stats.bytes) })}</dd></div>
-                  <div><dt>{TIME.difficulty}</dt><dd>{stats.difficulty ?? TIME.unavailable}</dd></div>
-                </dl>
-                {#if resultPrice !== undefined}
-                  <p class="hint">{resultPrice != null ? TIME.estimate : result.winner.timestamp < PRICE_START ? TIME.early : TIME.missing}</p>
-                {/if}
-                <p class="hint">{TIME.subsidyNote}</p>
-              </section>
-            {/if}
-
-            {#if nerd}
-              <div class="nerd-line">
-                {#if result.winner.mediantime != null}
-                  <div>{fillCopy(COPY.find.nerdMedianTime, { date: formatUtcStamp(result.winner.mediantime) })}</div>
-                {/if}
-                <div>{fillCopy(COPY.find.nerdUnix, { ts: result.winner.timestamp })}</div>
-              </div>
-            {/if}
-
-            <details>
-              <summary>{TIME.why}</summary>
-              <p>{fillCopy(COPY.find.compared, { count: result.compared })} {TIME.method}</p>
-            </details>
-            <p class="caveat">{COPY.find.caveat}</p>
-
-            <div class="result-actions">
-              <a class="btn" href={`#/truck/${result.winner.height}`}>{COPY.find.openTruck}</a>
-              <a
-                class="btn secondary"
-                href={`https://mempool.space/block/${result.winner.id}`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >{COPY.find.openMempool}</a>
-            </div>
-          </section>
-
-          <section aria-labelledby="neighbours-title">
-            <div class="card-head" style="margin-bottom:8px">
-              <h2 id="neighbours-title" style="font-size:20px">{COPY.find.neighboursTitle}</h2>
-            </div>
-            <div class="neighbours">
-              {#if result.prior}
-                <a class="neighbour" href={`#/truck/${result.prior.height}`}>
-                  <span class="neighbour-tag">{TIME.previous}</span>
-                  <span class="neighbour-block">{fillCopy(COPY.find.blockLink, { height: formatInt(result.prior.height) })}</span>
-                  <span class="neighbour-gap">{formatDateTimeLocal(result.prior.timestamp, resultTz)} ({resultTz})</span>
-                  <span class="neighbour-gap">{gapLabel(result.prior.timestamp - resultTs)}</span>
-                </a>
-              {/if}
-              <a class="neighbour winner" href={`#/truck/${result.winner.height}`}>
-                <span class="neighbour-tag">{COPY.find.winnerBadge}</span>
-                <span class="neighbour-block">{fillCopy(COPY.find.blockLink, { height: formatInt(result.winner.height) })}</span>
-                <span class="neighbour-gap">{formatDateTimeLocal(result.winner.timestamp, resultTz)} ({resultTz})</span>
-                <span class="neighbour-gap">{gapLabel(result.gapSeconds)}</span>
-              </a>
-              {#if result.next}
-                <a class="neighbour" href={`#/truck/${result.next.height}`}>
-                  <span class="neighbour-tag">{TIME.next}</span>
-                  <span class="neighbour-block">{fillCopy(COPY.find.blockLink, { height: formatInt(result.next.height) })}</span>
-                  <span class="neighbour-gap">{formatDateTimeLocal(result.next.timestamp, resultTz)} ({resultTz})</span>
-                  <span class="neighbour-gap">{gapLabel(result.next.timestamp - resultTs)}</span>
-                </a>
-              {/if}
-            </div>
-          </section>
-
         {/if}
       </div>
     </div>
@@ -706,7 +699,7 @@
     stroke-width: 2;
     stroke-linecap: round;
   }
-  .time-machine .card, .keepsake, .result-card {
+  .time-machine .card, .keepsake {
     background: var(--paper-card);
     border: 1.5px solid var(--ink);
     border-radius: 14px;
@@ -779,7 +772,7 @@
   .postmark { position: absolute; inset: 0; transform-origin: 77% 70.5%; }
   .print.failed { display: none; }
   .keepsake .btn { flex: 1 1 auto; max-width: 100%; white-space: normal; }
-  .snapshot h3 { margin: 0; font-size: 1.2rem; }
+  .snapshot small { display: block; font: 500 13px/1.4 var(--font-body); }
   .snapshot dl {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -811,60 +804,31 @@
     container-type: inline-size;
     min-width: 0;
   }
-  .find-form .btn,
-  .result-actions .btn {
-    flex: 1 1 auto;
-  }
-  .saved-meta,
-  .neighbour-gap,
-  .result-card {
-    overflow-wrap: anywhere;
-  }
-  .result-card {
-    --inset: clamp(16px, 5cqi, 28px);
-    padding: var(--inset);
-  }
-  .result-card h2 {
-    color: var(--kraft-ink);
-    margin-top: 6px;
-    text-wrap: balance;
-  }
-  .result-block {
-    font-size: clamp(28px, 9cqi, 48px);
-  }
-  .result-gap {
-    color: var(--green);
-    background: var(--card);
-    border: 1px solid currentColor;
-    border-radius: 5px;
-    box-shadow: none;
-  }
-  .result-stamps {
-    margin-block: 4px;
-    border-block: 1px dashed var(--line-strong);
-    padding-block: 12px;
-    font-variant-numeric: tabular-nums;
-  }
-  .result-stamps > :first-child,
-  .neighbour-gap:last-child {
-    font-weight: 700;
-  }
-  .neighbour-gap:last-child {
-    margin-top: auto;
-    padding-top: 6px;
-  }
-  .result-actions {
-    border-top: 1px dashed var(--line-strong);
-    margin-inline: calc(-1 * var(--inset));
-    padding: 16px var(--inset) 0;
-  }
+  .find-form .btn { flex: 1; }
+  .find-layout { gap: 30px; }
+  .match, .saved { overflow-wrap: anywhere; padding-inline: 4px; }
+  .match h2 { font-size: 19px; margin: 4px 0 8px; color: var(--ink-soft); }
+  .match-line, .result-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; }
+  .result-block { color: var(--ink); font: 750 clamp(26px, 6cqi, 36px)/1.2 var(--font-head); text-decoration: none; }
+  .result-block:hover { text-decoration: underline; }
+  .result-gap { background: var(--tier-economy-soft); color: var(--stamp-green); border: none; box-shadow: none; }
+  .result-stamps { margin: 8px 0 16px; font-variant-numeric: tabular-nums; }
+  .result-stamps > :first-child { font-weight: 700; }
+  .result-actions { margin-top: 14px; }
+  .external { font-weight: 650; }
+  details { border-top: 1px solid var(--rule-strong); }
+  summary { padding: 11px 0; }
+  details[open] { padding-bottom: 12px; }
+  .saved-meta, .neighbour-gap { overflow-wrap: anywhere; }
+  .neighbour-gap:last-child { margin-top: auto; font-weight: 700; }
   @container (max-width: 490px) {
-    .neighbours {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .result-actions .btn {
-      flex-basis: 100%;
-    }
+    .neighbours { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 900px) {
+    .find-layout { gap: 18px; }
+    .lookup { display: contents; }
+    .find-form { container-type: inline-size; }
+    .output { grid-row: 2; }
   }
   @container (max-width: 370px) {
     .field-row {
