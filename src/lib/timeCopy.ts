@@ -1,7 +1,7 @@
 export const TIME = {
   subtitle: 'Travel back to a moment in Bitcoin history. Pick a date, time and timezone to find the closest block.',
   nameLabel: 'Name this moment',
-  placeholder: 'Our wedding day',
+  placeholder: 'The moment we said “I do”',
   nameHint: 'Up to 40 characters. Your title appears on the card and in the link you share.',
   unnamed: 'A moment on the timechain',
   preview: 'Your keepsake starts here',
