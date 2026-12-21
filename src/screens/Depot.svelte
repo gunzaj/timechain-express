@@ -22,8 +22,8 @@
   const keys = Object.keys(columns) as Column[];
   const tiers: Tier[] = ['rushed', 'normal', 'cheap'];
   let view: 'truck' | 'list' = 'truck';
-  let filter: Tier | null = null;
-  let meterRate: number | null = null;
+  let filter: Tier | 'meter' | null = null;
+  let meterRate = 1;
   let query = '';
   let order: Column = 'vsize';
   let descending = true;
@@ -40,14 +40,14 @@
   $: blockKey = `${$liveState.exampleMode}:${block?.id ?? ''}`;
   $: if (blockKey) void loadBlock();
   $: marketM = $currentMarket;
-  $: activeTier = meterRate == null ? filter : tierFor(meterRate, marketM);
+  $: activeTier = filter === 'meter' ? tierFor(meterRate, marketM) : filter;
   $: lines = tierLines(marketM);
   $: ranges = {
     rushed: `${lines.rushedFrom}+ ${copy.unit}`,
     normal: `${lines.normalFrom} to ${lines.rushedFrom}`,
     cheap: lines.cheapBelow > 1 ? `1 to ${lines.cheapBelow}` : `<${lines.cheapBelow}`,
   };
-  $: matches = matching(parcels, query, activeTier, marketM, order, descending);
+  $: matches = view === 'list' ? matching(parcels, query, activeTier, marketM, order, descending) : [];
   $: if (matches) limit = 50;
 
   onDestroy(() => { request++; });
@@ -72,7 +72,9 @@
         .sort((a, b) => b.vsize - a.vsize);
       loading = false;
       // The live summary is in block order; example fixtures can put coinbase anywhere.
-      const featured = parcels.find(p => p.fee > 0) ?? parcels.find(p => p.txid !== rows[0]?.txid);
+      const featured = $liveState.exampleMode
+        ? parcels.find(p => p.fee > 0)
+        : parcels.find(p => p.txid !== rows[0]?.txid);
       if (featured) void select(featured.txid);
     } catch {
       if (id !== request) return;
@@ -107,10 +109,6 @@
     order = key;
   }
 
-  function setFilter(tier: Tier | null) {
-    meterRate = null;
-    filter = tier;
-  }
 </script>
 
 {#if view === 'truck'}
@@ -120,9 +118,9 @@
 <div class="workspace">
   <div class="controls">
     <div class="filters" role="group" aria-label={copy.filter}>
-      <button aria-pressed={!activeTier} on:click={() => setFilter(null)}>{copy.all}</button>
+      <button aria-pressed={!activeTier} on:click={() => filter = null}>{copy.all}</button>
       {#each tiers as tier}
-        <button aria-pressed={activeTier === tier} on:click={() => setFilter(tier)}>
+        <button aria-pressed={activeTier === tier} on:click={() => filter = tier}>
           <i class={tier}></i>{copy.tiers[tier]} <span>({ranges[tier]})</span>
         </button>
       {/each}
@@ -189,7 +187,7 @@
         {/if}
       </div>
     {/if}
-    <FeePlanner onrate={rate => meterRate = rate} />
+    <FeePlanner bind:rate={meterRate} onadjust={() => filter = 'meter'} />
   </div>
 </div>
 

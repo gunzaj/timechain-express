@@ -10,7 +10,8 @@
   import type { FeesRecommended } from '../lib/types';
   import { feeCardEuro } from '../lib/view';
 
-  export let onrate: (rate: number) => void;
+  export let rate = 1;
+  export let onadjust: () => void;
 
   const liveState = live.state;
   let cached: FeesRecommended | null = null;
@@ -33,7 +34,7 @@
 
   function slide(value: number) {
     chosen = value;
-    onrate(rateAt(value, scale.maxRate));
+    onadjust();
   }
 </script>
 
@@ -51,7 +52,7 @@
     <circle cx="106" cy="100" r="2" fill="var(--ink)" />
   </svg>
   <div class="reading"><strong>{formatRate(rate)}</strong> {copy.unit}</div>
-  <p>{fiat == null ? formatSats(rate * FEE_CARD_VB) : `~${feeFiat(fiat)}`} {copy.typical} ({FEE_CARD_VB} {'vB'})</p>
+  <p>{fiat == null ? formatSats(rate * FEE_CARD_VB) : `~${feeFiat(fiat)}`} {copy.typical(FEE_CARD_VB)}</p>
   <div class="dial">
     <input type="range" min="0" max="100" step="1" value={position}
       aria-label={copy.rate} aria-valuetext={`${formatRate(rate)} ${copy.unit}`}
