@@ -564,6 +564,8 @@ export const COPY = {
   },
   story: {
     title: 'Milestones',
+    pauseTraffic: 'Pause traffic',
+    resumeTraffic: 'Resume traffic',
     subtitle: 'Ten moments that shaped the chain, each on a real truck. Every height, date and amount was checked against block data.',
     openTruck: 'Open truck #{height}',
     openParcel: 'Open the parcel',

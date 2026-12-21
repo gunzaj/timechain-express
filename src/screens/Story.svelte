@@ -7,6 +7,30 @@
   import HalvingCard from '../components/HalvingCard.svelte';
 
   const liveState = live.state;
+  let paused = false;
+  let road = '';
+  const fleet = ['orange', 'teal', 'tier-rushed', 'tier-economy', 'orange-light'];
+
+  // The paint and the moving vehicles share one curve, even when text wraps.
+  function measureRoad(lane: HTMLElement) {
+    const stops = lane.parentElement!.querySelectorAll<HTMLElement>('.story-card');
+    const observer = new ResizeObserver(() => {
+      const centre = lane.clientWidth / 2;
+      let path = `M${centre} 0`;
+      let y = 0;
+      stops.forEach((stop, i) => {
+        const h = stop.getBoundingClientRect().height;
+        const bend = centre * (i % 2 ? 1.68 : .32);
+        path += ` C${centre} ${y + h * .26} ${bend} ${y + h * .28} ${bend} ${y + h / 2}`;
+        path += ` S${centre} ${y + h * .74} ${centre} ${y + h}`;
+        y += h;
+      });
+      road = path;
+    });
+    observer.observe(lane);
+    stops.forEach(stop => observer.observe(stop));
+    return { destroy: () => observer.disconnect() };
+  }
   $: units = $settings.units;
   $: price = $liveState.price;
   $: pizzaValue = price != null && price > 0 ? formatFiat(10000 * price) : null;
@@ -24,20 +48,19 @@
 <div class="page-head">
   <h1>{COPY.story.title}</h1>
   <p>{COPY.story.subtitle}</p>
+  <button type="button" class="traffic-toggle" on:click={() => paused = !paused}>
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
+      <path d={paused ? 'M3 1L13 7 3 13Z' : 'M2 1h4v12H2ZM9 1h4v12H9Z'}/>
+    </svg>
+    {paused ? COPY.story.resumeTraffic : COPY.story.pauseTraffic}
+  </button>
 </div>
 
 <div class="route">
   <HalvingCard tip={$liveState.tip?.height ?? null} difficulty={$liveState.difficulty} full />
   <div class="timeline">
-    {#each COPY.storyCards as card, i (card.id)}
+    {#each COPY.storyCards as card (card.id)}
       <article class="story-card" aria-labelledby={`story-${card.id}`}>
-        <svg class="bend" viewBox="0 0 300 320" preserveAspectRatio="none" aria-hidden="true">
-          <g fill="none">
-            <path d="M150 -1C150 83 263 88 263 160S150 237 150 321" stroke="var(--road-edge)" stroke-width="54"/>
-            <path d="M150 -1C150 83 263 88 263 160S150 237 150 321" stroke="var(--road)" stroke-width="49"/>
-            <path d="M150 0C150 83 263 88 263 160S150 237 150 320" stroke="var(--paper-white)" stroke-width="4" stroke-dasharray="22 15"/>
-          </g>
-        </svg>
         <div class="post">
           <a href={`#/truck/${card.height}`} class:halving={'rewardLine' in card} class:pizza={card.id === 'pizza'}>
             <span>{card.kind}</span>
@@ -70,6 +93,28 @@
         </div>
       </article>
     {/each}
+    <div class="lane" class:paused use:measureRoad aria-hidden="true">
+      {#if road}
+        <svg class="asphalt" width="100%" height="100%" fill="none">
+          <path d={road} stroke="var(--road-edge)" stroke-width="1.06em"/>
+          <path d={road} stroke="var(--road)" stroke-width="1em"/>
+          <path d={road} stroke="var(--paper-white)" stroke-width=".08em" stroke-dasharray=".42em .3em"/>
+        </svg>
+        {#each fleet as paint, index}
+          <svg class="courier" viewBox="0 0 60 30" style:offset-path={`path("${road}")`}
+            style:animation-delay={`${-5 - index * 12}s`} style:offset-distance={`${9 + index * 20}%`}
+            stroke="var(--ink)" stroke-width="2" stroke-linejoin="round" fill={`var(--${paint})`}>
+            <rect x="6" y="1" width="9" height="28" rx="3" fill="var(--ink)"/>
+            <rect x="42" y="1" width="9" height="28" rx="3" fill="var(--ink)"/>
+            <rect x="2" y="3" width="34" height="24" rx="3" fill="var(--paper-card)"/>
+            <path d="M3 15h32" stroke={`var(--${paint})`} stroke-width="5"/>
+            <path d="M37 4h14q6 0 6 6v10q0 6-6 6H37Z"/>
+            <path d="M46 7h5l2 3v10l-2 3h-5Z" fill="var(--sky-top)"/>
+            <path d="M57 8v4m0 6v4" stroke="var(--sun)"/>
+          </svg>
+        {/each}
+      {/if}
+    </div>
   </div>
 </div>
 
@@ -81,15 +126,34 @@
       linear-gradient(var(--sky-top), var(--hill-far) 320px, var(--hill-near) 320px);
     padding: 28px 16px 0; border-radius: 14px; overflow: hidden;
   }
-  .timeline { display: block; width: 100%; max-width: 1120px; padding: 0; margin: 0 auto; }
+  .timeline { position: relative; width: 100%; max-width: 1120px; margin: 0 auto; }
   .timeline::before, .story-card::before { content: none; }
   .story-card, .story-card:hover {
     position: relative; display: grid; align-items: center; grid-template-columns: 1fr 1fr; gap: 26%;
     padding: 32px 3%; background: none; border: none; box-shadow: none; transform: none; min-height: 250px;
   }
   .story-card:nth-child(even) .entry { grid-area: 1 / 1; }
-  .story-card .bend { position: absolute; top: 0; left: 37%; width: 26%; height: 100%; pointer-events: none; }
-  .story-card:nth-child(odd) .bend { transform: scaleX(-1); }
+  .traffic-toggle {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 40px; margin-top: 12px;
+    border: 1px solid var(--rule-strong); border-radius: 99px; padding: 6px 14px;
+    background: var(--paper-card); font-weight: 650; cursor: pointer;
+  }
+  .traffic-toggle:hover { background: var(--paper-deep); }
+  .lane { position: absolute; inset: 0 37%; pointer-events: none; font-size: clamp(34px, 4vw, 50px); }
+  .asphalt { display: block; overflow: visible; }
+  .courier { position: absolute; top: 0; left: 0; width: 1.1em; height: .55em; }
+  @media (prefers-reduced-motion: no-preference) {
+    .courier { animation: drive 60s linear infinite; }
+    .paused .courier { animation-play-state: paused; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .traffic-toggle { display: none; }
+  }
+  @keyframes drive {
+    0% { offset-distance: 0%; opacity: 0; }
+    1%, 99% { opacity: 1; }
+    100% { offset-distance: 100%; opacity: 0; }
+  }
   .post { width: min(100%, 260px); margin: auto; text-align: center; }
   .post a {
     display: block; padding: 14px 8px; font: 600 clamp(14px, 1.5vw, 17px) var(--font-mono);
@@ -109,7 +173,7 @@
   @media (max-width: 760px) {
     .route { padding: 18px 10px 0; }
     .story-card, .story-card:nth-child(even) { display: block; padding: 24px 0 24px 14%; }
-    .story-card .bend { width: 14%; left: -2%; }
+    .lane { left: 0; width: 11%; font-size: 23px; }
     .post { max-width: 220px; }
     .post span { font-size: 19px; }
   }
