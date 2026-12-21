@@ -59,10 +59,12 @@ export function loadSettings(): Settings {
   const sound = safeGet(STORAGE_KEYS.sound);
   if (sound === '1' || sound === 'true') s.sound = true;
   const theme = safeGet(STORAGE_KEYS.theme);
-  if (THEMES.includes(theme as Theme)) s.theme = theme as Theme;
+  s.theme = THEMES.find(t => t === theme) ?? 'paper';
   return s;
 }
 
+// Current inspection stays local to this tab and is never persisted.
+export const selectedParcel = writable('');
 export const settings = writable<Settings>(loadSettings());
 
 settings.subscribe((s) => {
@@ -78,6 +80,30 @@ settings.subscribe((s) => {
 
 export function updateSetting<K extends keyof Settings>(key: K, value: Settings[K]): void {
   settings.update((s) => ({ ...s, [key]: value }));
+}
+
+const surprises = ['wave', 'cat', 'shades', 'horn'] as const;
+export type Surprise = typeof surprises[number];
+const found = new Set((safeGet(STORAGE_KEYS.discoveries) ?? '').split(',').filter(Boolean));
+const completed = () => surprises.every(kind => found.has(kind));
+export const goldUnlocked = writable(completed());
+export const goldPaint = writable(completed() && safeGet(STORAGE_KEYS.paint) !== 'orange');
+
+export function discover(kind: Surprise) {
+  if (found.has(kind)) return;
+  found.add(kind);
+  safeSet(STORAGE_KEYS.discoveries, [...found].join(','));
+  if (completed()) {
+    goldUnlocked.set(true);
+    goldPaint.set(true);
+  }
+}
+
+export function togglePaint() {
+  goldPaint.update(gold => {
+    safeSet(STORAGE_KEYS.paint, gold ? 'orange' : 'gold');
+    return !gold;
+  });
 }
 
 // ---------------------------------------------------------------------------

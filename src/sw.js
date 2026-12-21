@@ -40,7 +40,7 @@ self.addEventListener('fetch', (event) => {
         const fresh = await fetch(new Request(index, { cache: 'no-cache' }));
         if (fresh.ok) return fresh;
       } catch {
-        // Offline or unreachable — fall back to the cached shell below.
+        // Offline or unreachable: fall back to the cached shell below.
       }
       const cached = await caches.match(index, { cacheName: version });
       return cached || fetch(request);

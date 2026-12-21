@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { COPY, fillCopy } from '../lib/copy';
+  import { HOUSE, COPY, fillCopy } from '../lib/copy';
   import { amountParts, formatAmount, formatInt, shortId } from '../lib/format';
   import { live } from '../lib/live';
   import { isRateLimited, sleep } from '../lib/data';
@@ -15,7 +15,8 @@
     type WalletScanResult,
   } from '../lib/xpub';
 
-  import SearchBox from '../components/SearchBox.svelte';
+  import { onDestroy } from 'svelte';
+  import HouseTree from '../components/HouseTree.svelte';
 
   export let key: string;
 
@@ -30,6 +31,7 @@
   let loadKey = '';
   let loadSeq = 0;
   let stopRequested = false;
+  onDestroy(() => { loadSeq++; });
 
   $: units = $settings.units as Units;
   $: price = $liveState.price;
@@ -57,6 +59,7 @@
 
   async function runScan() {
     const seq = ++loadSeq;
+    const target = parsed;
     stopRequested = false;
     stopped = false;
     scanning = true;
@@ -64,7 +67,7 @@
     invalid = false;
     result = null;
     progress = null;
-    if (!parsed) {
+    if (!target) {
       invalid = true;
       scanning = false;
       return;
@@ -77,6 +80,7 @@
       const source = await getSource();
       const lookup = async (addr: string) => {
         for (;;) {
+          if (seq !== loadSeq || stopRequested) throw new Error('stopped');
           try {
             const info = await source.getAddress(addr);
             await sleep(120);
@@ -90,7 +94,7 @@
           }
         }
       };
-      const scanned = await scanWallet(parsed.key, lookup, {
+      const scanned = await scanWallet(target.key, lookup, {
         onProgress: (next) => {
           if (seq === loadSeq) progress = next;
         },
@@ -117,36 +121,41 @@
     <p>{COPY.wallet.subtitle}</p>
   </div>
 
-  <SearchBox inputId="wallet-search" />
-
-  {#if $exampleMode}
-    <div class="refusal" role="alert">
-      <h2>{COPY.wallet.title}</h2>
-      <p>{COPY.wallet.exampleRefusal}</p>
-    </div>
-  {:else if invalid}
+  {#if invalid || !parsed}
     <div class="state-panel" role="alert">
       <h2>{COPY.wallet.invalid}</h2>
       <a class="btn" href="#/">{COPY.common.backHome}</a>
     </div>
   {:else}
-    <section class="card holdings-hero">
+    <section class="holdings-hero">
+      <HouseTree root={shortId(parsed.key, 10, 7)} scripts={parsed.scripts} />
+      <div>
+      <p class="seal">
+        <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+          <path d="M16 2Q10 6 4 6v10q1 9 12 14q11 -5 12 -14V6Q22 6 16 2Z"/>
+          <path d="M10 15l4 5 8 -9"/>
+        </svg>
+        {HOUSE.seal}
+      </p>
       <p class="holdings-kicker">{COPY.wallet.heading}</p>
-      <p class="holdings-id mono">{parsed?.key ?? key}</p>
+      <p class="holdings-id mono">{parsed.key}</p>
       <p class="hint">{note}</p>
       <p class="hint">{fillCopy(COPY.wallet.gapNote, { gap: GAP_LIMIT })}</p>
       <p class="hint">{COPY.wallet.privacy}</p>
+      </div>
     </section>
 
-    {#if scanning}
-      <div class="state-panel" role="status">
-        <span class="spinner"></span>
+    {#if $exampleMode}
+      <p class="refusal" role="alert">{COPY.wallet.exampleRefusal}</p>
+    {:else if scanning}
+      <div class="scan" role="status">
         <p>{COPY.wallet.scanning}</p>
+        <progress aria-label={COPY.wallet.scanning}></progress>
         {#if progress}
           <p>{fillCopy(COPY.wallet.progress, { checked: formatInt(progress.checked), used: formatInt(progress.used) })}</p>
           <p class="mono">{fillCopy(COPY.wallet.current, { address: progress.current })}</p>
         {/if}
-        <button class="btn secondary" type="button" on:click={stopScan}>{COPY.wallet.stop}</button>
+        <button class="btn secondary" type="button" on:click={stopScan} disabled={stopped}>{COPY.wallet.stop}</button>
       </div>
     {/if}
 
@@ -157,46 +166,45 @@
       </div>
     {/if}
 
+    {#if stopped && !scanning}
+      <p class="hint">{result ? COPY.wallet.stopped : HOUSE.stopped}</p>
+      <div><button class="btn secondary" type="button" on:click={runScan}>{COPY.common.retry}</button></div>
+    {/if}
     {#if result}
-      {#if stopped}
-        <p class="hint">{COPY.wallet.stopped}</p>
-      {/if}
-      {#if result.stoppedEarly}
+      {#if result.stoppedEarly && !stopped}
         <p class="hint">{COPY.wallet.early}</p>
       {/if}
 
-      <div class="tile-grid holdings-tiles">
-        <div class="tile tile-amount">
-          <span class="tile-label">{COPY.address.balance}</span>
-          <span class="tile-value">{totalParts.label}</span>
-          {#if totalParts.sub}<span class="tile-sub">{totalParts.sub}</span>{/if}
+      <div class="totals">
+        <div>
+          {COPY.address.balance}
+          <h2>{totalParts.label}</h2>
+          {#if totalParts.sub}{totalParts.sub}{/if}
         </div>
-        <div class="tile">
-          <span class="tile-label">{COPY.address.confirmed}</span>
-          <span class="tile-value">{formatAmount(result.confirmedSats, units)}</span>
+        <div>
+          {COPY.address.confirmed}
+          <strong>{formatAmount(result.confirmedSats, units)}</strong>
         </div>
-        <div class="tile">
-          <span class="tile-label">{COPY.address.unconfirmed}</span>
-          <span class="tile-value">{formatAmount(result.mempoolSats, units)}</span>
+        <div>
+          {COPY.address.unconfirmed}
+          <strong>{formatAmount(result.mempoolSats, units)}</strong>
         </div>
-        <div class="tile">
-          <span class="tile-label">{COPY.wallet.usedTitle}</span>
-          <span class="tile-value">{formatInt(result.used.length)}</span>
-          <span class="tile-sub">{fillCopy(COPY.wallet.progress, { checked: formatInt(result.addresses.length), used: formatInt(result.used.length) })}</span>
-        </div>
+        <div>{fillCopy(COPY.wallet.progress, { checked: formatInt(result.addresses.length), used: formatInt(result.used.length) })}</div>
       </div>
       <p class="hint">{COPY.wallet.totalsNote}</p>
 
-      <section class="card" aria-labelledby="wallet-used-title">
+      <section aria-labelledby="wallet-used-title">
         <h2 id="wallet-used-title">{COPY.wallet.usedTitle}</h2>
         {#if result.used.length === 0}
           <p class="hint">{COPY.wallet.empty}</p>
         {:else}
-          <div class="holdings-list">
+          <div class="ledger">
             {#each result.used as row (row.address)}
-              <a class="holdings-row" href={`#/address/${row.address}`}>
+              {@const count = row.info.chain.txCount + row.info.mempool.txCount}
+              <a href={`#/address/${row.address}`}>
                 <span class="mono">{shortId(row.address, 10, 8)}</span>
                 <strong>{formatAmount(addressConfirmedSats(row.info) + addressMempoolSats(row.info), units)}</strong>
+                <span>{count === 1 ? COPY.common.parcelOne : fillCopy(COPY.common.parcelMany, { count: formatInt(count) })}</span>
                 <span class="muted">
                   {fillCopy(COPY.wallet.usedMeta, {
                     path: row.path,
@@ -212,3 +220,25 @@
     {/if}
   {/if}
 </div>
+
+<style>
+  .holdings-page { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .holdings-hero { display: grid; align-items: center; gap: 32px; grid-template-columns: 1fr 1fr; }
+  .holdings-hero p { margin: 10px 0; }
+  .holdings-id { font-size: 13px; }
+  .seal {
+    background: var(--paper-card); color: var(--stamp-green); border: 2px solid currentColor;
+    padding: 12px 18px; border-radius: 14px; display: flex; align-items: center; gap: 12px; font-weight: 800;
+  }
+  .seal svg { flex: none; }
+  .scan, .totals { border-block: 1px solid var(--rule-strong); padding: 18px 0; overflow-wrap: anywhere; }
+  .scan { text-align: center; }
+  progress { width: min(100%, 500px); accent-color: var(--teal); }
+  .totals, .ledger a { display: grid; align-items: center; gap: 14px; grid-template-columns: 2fr 1.3fr 1.3fr 1fr; }
+  strong { display: block; font-family: var(--font-mono); }
+  .ledger a { border-bottom: 1px solid var(--rule); text-decoration: none; padding: 14px 0; color: inherit; grid-template-columns: 1.5fr 1.5fr 1fr 2fr; }
+  .ledger a:hover { background: var(--paper-card); }
+  @media (max-width: 850px) {
+    .totals, .ledger a, .holdings-hero { grid-template-columns: 100%; gap: 10px; }
+  }
+</style>

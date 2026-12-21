@@ -17,6 +17,7 @@
   import { TYPES_BY_ID } from '../lib/typesTable';
 
   import BadgePills from '../components/BadgePills.svelte';
+  import GenesisNewspaper from '../components/GenesisNewspaper.svelte';
   import Icon from '../components/Icon.svelte';
   import Legend from '../components/Legend.svelte';
   import ParcelIcon from '../components/ParcelIcon.svelte';
@@ -267,7 +268,7 @@
     vsize: r.vsize,
     rate: r.rate ?? (r.vsize > 0 ? r.fee / r.vsize : 0),
   }));
-  $: truckAria = fillCopy($isPhone ? COPY.depot.verticalTruckAria : COPY.depot.truckAria, {
+  $: truckAria = fillCopy(COPY.depot.truckAria, {
     count: formatInt(block?.tx_count ?? 0),
     fullness,
   });
@@ -319,6 +320,10 @@
       {/if}
     </div>
   </div>
+
+  {#if height === 0}
+    <GenesisNewspaper />
+  {/if}
 
   {#if height === null && !hashLookup}
     <div class="state-panel">

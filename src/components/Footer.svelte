@@ -20,6 +20,8 @@
       </p>
     </div>
     <div class="footer-links">
+      <a href="#/convoy">{COPY.nav.convoy}</a>
+      <a href="#/types">{COPY.nav.types}</a>
       <a href="#/about">{COPY.footer.aboutLink}</a>
       <a href={COPY.footer.sourceUrl} target="_blank" rel="noopener noreferrer">{COPY.footer.sourceLink}</a>
     </div>

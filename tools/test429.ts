@@ -4,7 +4,7 @@
 //         the browser during the pause, the banner is shown, content stays,
 //         and one successful request after the pause clears the banner.
 import { RateGate, HttpClient, RateLimitedError } from '../src/lib/data';
-import { installFixtureRoutes } from './_mock';
+import { installFixtureRoutes, loadFixtureData } from './_mock';
 import { launchBrowser, startPreview } from './_preview';
 
 let failures = 0;
@@ -104,7 +104,7 @@ async function browserTest(): Promise<void> {
     let failNext = false;
     let first429At = 0;
     const requests: Array<{ url: string; path: string; t: number; status: number }> = [];
-    let sawBannerAt = 0;
+    const { blocks }: { blocks: { height: number }[] } = await loadFixtureData();
 
     await installFixtureRoutes(context, {
       onRequest(url) {
@@ -143,34 +143,43 @@ async function browserTest(): Promise<void> {
     });
 
     await page.goto(preview.url, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('.latest-grid .truck-card', { timeout: 15_000 });
-    await page.waitForSelector('.truck-scene svg', { timeout: 15_000 });
-    await page.waitForTimeout(300);
-    const heroText = await page.locator('.depot-hero h1').innerText();
-    const reactorCount = await page.locator('.latest-grid .truck-card').count();
-    check('Depot loaded real mocked data first', heroText.length > 0 && reactorCount >= 1, `cards=${reactorCount}`);
+    const hero = page.locator('main h1');
+    const convoy = page.locator('.highway .convoy a');
+    const slider = page.locator('main input[type="range"]');
+    const convoyLinks = () => convoy.evaluateAll((links) => links.map((link) => link.getAttribute('href')).join(','));
+    await page.waitForSelector('.truck-svg .parcel-rect', { timeout: 15_000 });
+    await slider.waitFor({ timeout: 15_000 });
+    await page.waitForSelector('.parcel-pass .actions a', { timeout: 15_000 });
+    const heroText = await hero.innerText();
+    const initialLinks = await convoyLinks();
+    const priorTrucks = blocks.slice(1, 3).map((block) => `#/truck/${block.height}`).join(',');
+    check('Depot loaded the mocked tip and both earlier trucks',
+      heroText.includes(blocks[0].height.toLocaleString('en-US')) &&
+      initialLinks === priorTrucks, `${heroText} ${initialLinks}`);
     check('no 429 banner before the fake 429', (await page.locator('.rate-banner').count()) === 0);
 
     // Visit Convoy, let its light refresh finish, then arm the 429 and go back to Depot.
-    await page.locator('.desktop-nav a[href="#/convoy"]').click();
-    await page.waitForSelector('.convoy-row .truck-card', { timeout: 10_000 });
-    await page.waitForTimeout(500);
-    const beforeArm = requests.length;
-    check('Convoy requests completed normally', beforeArm > 0);
+    const [refresh] = await Promise.all([
+      page.waitForResponse(/\/api\/v1\/blocks$/, { timeout: 10_000 }),
+      page.evaluate(() => { location.hash = '#/convoy'; }),
+      page.waitForSelector('.convoy-row .truck-card', { timeout: 10_000 }),
+    ]);
+    check('Convoy requests completed normally', refresh.ok());
 
     failNext = true;
     await page.locator('.desktop-nav a[href="#/"]').click();
     await page.waitForSelector('.rate-banner', { timeout: 5000 });
-    sawBannerAt = Date.now();
     const bannerText = await page.locator('.rate-banner').innerText();
     check('429 banner is shown', /mempool\.space is busy/.test(bannerText), bannerText);
     check('the 429 response was observed', first429At > 0 && requests.some((r) => r.status === 429));
 
     // Existing Depot content stays on screen while the pause is active.
-    await page.waitForSelector('.latest-grid .truck-card', { timeout: 2000 });
-    const keptHero = await page.locator('.depot-hero h1').innerText();
-    const keptCards = await page.locator('.latest-grid .truck-card').count();
-    check('screen keeps its content during the pause', keptHero === heroText && keptCards === reactorCount && keptCards >= 1);
+    await slider.waitFor({ timeout: 2000 });
+    await page.waitForSelector('.parcel-pass .actions a', { timeout: 2000 });
+    const keptLinks = await convoyLinks();
+    check('screen keeps its current truck, convoy and fee slider during the pause',
+      (await hero.innerText()) === heroText && keptLinks === initialLinks &&
+      await slider.isEnabled(), `${keptLinks}`);
 
     // Wait past the in-flight batch, then make sure nothing leaves the browser until the pause ends.
     await page.waitForTimeout(400);
@@ -178,13 +187,15 @@ async function browserTest(): Promise<void> {
     await page.waitForTimeout(1200);
     const during = requests.length - settledCount;
     check('0 requests leave the browser during the pause', during === 0, `new requests=${during}`);
-    const earlyLeak = requests.filter((r) => r.t > first429At + 450 && r.t < first429At + 2800 && r.status !== 429);
-    check('no request timestamp falls inside the pause window', earlyLeak.length === 0, earlyLeak.map((r) => r.path).join(','));
     check('banner is still visible mid-pause', await page.locator('.rate-banner').isVisible());
-    void sawBannerAt;
 
     // Pause is 3 s (Retry-After); the wake-up probe makes one request, then the screen refreshes.
-    await page.waitForSelector('.rate-banner', { state: 'detached', timeout: 8000 });
+    await Promise.all([
+      page.waitForSelector('.rate-banner', { state: 'detached', timeout: 8000 }),
+      page.waitForResponse(/\/api\/(?:v1\/fees\/mempool-blocks|mempool)$/, { timeout: 8000 }),
+    ]);
+    const earlyLeak = requests.filter((r) => r.t > first429At + 450 && r.t < first429At + 2900 && r.status !== 429);
+    check('no request timestamp falls inside the pause window', earlyLeak.length === 0, earlyLeak.map((r) => r.path).join(','));
     const afterPause = requests.filter((r) => r.t >= first429At + 2900);
     check('a request is made after the pause', afterPause.length >= 1, `count=${afterPause.length}`);
     check(
@@ -195,8 +206,9 @@ async function browserTest(): Promise<void> {
     const resumedPath = afterPause.some((r) => r.path === '/api/v1/fees/mempool-blocks' || r.path === '/api/mempool');
     check('live refresh resumes after success', resumedPath, afterPause.map((r) => r.path).join(','));
     check('banner is removed after recovery', (await page.locator('.rate-banner').count()) === 0);
-    await page.waitForSelector('.latest-grid .truck-card', { timeout: 3000 });
-    check('Depot still shows its content after recovery', (await page.locator('.latest-grid .truck-card').count()) >= 1);
+    await page.waitForSelector('.truck-svg .parcel-rect', { timeout: 3000 });
+    check('Depot still shows its content after recovery',
+      (await hero.innerText()) === heroText && await convoyLinks() === initialLinks);
     check('no page or console errors', errors.length === 0, errors.join(' | '));
     await context.close();
   } finally {

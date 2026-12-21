@@ -1,7 +1,28 @@
 import { satsToFiat } from './format';
+import { exampleFeesRecommended } from './example';
 import type { FeesRecommended } from './types';
 
 export const MAX_VSIZE = 100_000;
+
+export function meterScale(live: FeesRecommended | null, cached: FeesRecommended | null = null) {
+  const fees = live ?? cached ?? exampleFeesRecommended();
+  const maxRate = Math.max(20, Math.ceil((fees.fastestFee || 10) * 1.5));
+  const quiet = fees.fastestFee <= fees.hourFee;
+  const ticks = [...new Set([1, fees.economyFee ?? 1, fees.hourFee, fees.halfHourFee, fees.fastestFee, maxRate]
+    .map(rate => Math.max(1, Math.ceil(rate))))].sort((a, b) => a - b);
+  return { fees, maxRate, quiet, ticks, estimated: live == null };
+}
+
+export function rateAt(position: number, maxRate: number) {
+  const t = Math.max(0, Math.min(100, position)) / 100;
+  return Math.round(maxRate > 40 ? Math.exp(t * Math.log(maxRate)) : 1 + t * (maxRate - 1));
+}
+
+export function positionFor(rate: number, maxRate: number) {
+  const value = Math.max(1, Math.min(rate, maxRate));
+  const t = maxRate > 40 ? Math.log(value) / Math.log(maxRate) : (value - 1) / (maxRate - 1);
+  return Math.round(100 * t);
+}
 
 export function validSize(size: number | undefined): size is number {
   return size != null && Number.isInteger(size) && size > 0 && size <= MAX_VSIZE;

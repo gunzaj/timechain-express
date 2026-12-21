@@ -13,18 +13,19 @@ third-party fonts or scripts.
 
 | Route | What it is |
 | --- | --- |
-| `#/` | **Depot**: the truck being loaded now, the next block forecast, fee tiers, halving countdown, and biggest parcels |
+| `#/` | **Depot**: latest confirmed truck, next truck and projected queue, searchable parcels, Parcel Pass, Fee-O-Meter, biggest parcels by virtual size, recent departures and halving countdown |
 | `#/convoy` | **Convoy**: recent trucks, newest first, with "Load older" paging |
 | `#/truck/:height` | **Truck**: one block drawn as a truck loaded with its parcels, plus plain-English fee and total sentences |
 | `#/tx/:txid` | **Parcel**: one transaction, its sentence, stamps, badges, technical details, and opt-in checks |
+| `#/address` | **Addresses & XPUBs**: paste a public address or extended public key, or try the samples |
 | `#/address/:address` | **Address**: holdings, received and sent totals, recent parcels, and unspent pieces |
 | `#/wallet/:xpub` | **XPUB**: derive account addresses in the browser and add up their holdings |
-| `#/find` | **Find my block**: enter a date and time to find the truck closest to leaving then; share a link or download a 900x1200 keepsake card |
+| `#/find` | **Time Machine**: find the closest truck, expand nearby blocks or historical details, and share or download a 900x1200 portrait or 1200x675 landscape keepsake |
 | `#/types` | **Parcel types**: the 20 parcel kinds the classifier knows, with real examples |
-| `#/story` | **Milestones**: the halving countdown and ten stories from Bitcoin's history, each checked against the chain |
+| `#/story` | **Milestones**: the halving countdown and ten verified stories along a road with pausable traffic. Vehicles stay still with reduced motion enabled. |
 | `#/about` | **About**: sources, limits, privacy, and plain-English caveats |
 
-On phones (640 px and narrower) the app uses a bottom tab bar and one-column layouts.
+On phones the header tabs scroll sideways. Swipe the road to see the loading truck on the left and earlier trucks on the right.
 
 ### Tracking, fees, and learning
 
@@ -38,11 +39,21 @@ opt-in for the current tab, not a push service. Browsers may suspend background 
 
 Bitcoin prices default to USD. Switch to EUR or GBP in **Settings > Bitcoin price currency**.
 The choice is saved locally and applies to fees, historical quotes, and tickets.
-Use the fee calculator to compare three time targets at a given virtual size. The
-targets are estimates, not deadlines. Open **Learn as you explore** on the Depot or a
-parcel for explanations using the current data. **Ambient view** expands the live
-block forecast. In **Find**, historical quotes are optional: missing prices are
+The **Fee-O-Meter** estimates the cost of a 140 vB payment and highlights the
+matching fee tier. Wait times are estimates, not deadlines. Open **Learn as you explore**
+on the Depot or a parcel for explanations using the current data. Select the next truck
+to see the forecast. In **Time Machine**, historical quotes are optional: missing prices are
 never replaced with today's price on a ticket.
+
+### Storybook surprises
+Wave at the cab window, visit the cat in the depot doorway, give the sun shades
+and press the headlight to honk. Finding all four unlocks the **Gold paint** switch.
+Discovery progress and paint choice stay in this browser. The horn only sounds
+on activation and is separate from the automatic new-truck chime.
+
+Watch for birds and confetti when a new truck arrives, a pizza scooter on May 22
+(local date), the newspaper on truck #0, and the clock rewinding during a Time
+Machine lookup. Reduced motion keeps these illustrations still.
 
 ### Install and use offline
 

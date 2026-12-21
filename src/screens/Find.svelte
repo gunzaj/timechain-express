@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { COPY, fillCopy } from '../lib/copy';
-  import { GENESIS_TIMESTAMP } from '../lib/config';
+  import { GENESIS_TIMESTAMP, STORY_FACTS } from '../lib/config';
   import { esploraSource } from '../lib/data';
   import {
     formatDateTimeLocal,
@@ -11,7 +11,7 @@
   import { unixToLocalParts, zonedToUnix, type FindResult } from '../lib/find';
   import { TIME } from '../lib/timeCopy';
   import { PRICE_START, gapLabel, historicalPrice, lookupMoment, momentStamp, priceLabel, snapshot, subsidyLabel } from '../lib/timeMachine';
-  import { drawCard } from '../lib/card';
+  import { drawCard, loadCardFonts, renderPng, type CardTheme, type CardFormat, type CardInput } from '../lib/card';
   import { addMoment, loadMoments, removeMoment, saveMoments } from '../lib/moments';
   import { buildFindHash, defaultTimezone, navigate, type FindQuery } from '../lib/router';
   import { exampleMode, getSource, settings } from '../lib/store';
@@ -19,6 +19,7 @@
   import type { Moment } from '../lib/types';
 
   import Icon from '../components/Icon.svelte';
+  import Toast from '../components/Toast.svelte';
 
   export let query: FindQuery;
 
@@ -73,11 +74,24 @@
   let exportFailed = false;
   let moments: Moment[] = [];
   let canvasEl: HTMLCanvasElement | null = null;
+  let stampEl: HTMLCanvasElement | null = null;
+  let theme: CardTheme = 'parchment';
+  let showPrice = true;
+  let fontsReady = false;
+  let canShare = false;
+  let savedPng = false;
+  let toastTimer: ReturnType<typeof setTimeout>;
+  const themes = Object.keys(TIME.themes) as CardTheme[];
+  const formats = Object.keys(TIME.download) as CardFormat[];
   let shareInputEl: HTMLInputElement | null = null;
   let lastQueryKey = '';
   let lookupSeq = 0;
 
   $: nerd = $settings.nerd;
+  let snapshotOpen = false;
+  $: snapshotOpen = nerd;
+  $: today = unixToLocalParts(Math.floor(Date.now() / 1000), tz).date;
+  $: [hours, minutes] = timeStr.split(':').map(Number);
   $: commonZones = [...new Set([deviceTz, ...COMMON_ZONES])];
   $: zonesWithCurrent = tz && !allZones.includes(tz) ? [tz, ...allZones] : allZones;
   $: otherZones = zonesWithCurrent.filter((z) => !commonZones.includes(z));
@@ -119,10 +133,10 @@
   function clearResult() {
     lookupSeq++;
     searching = false;
-    drawFailed = false;
     exportFailed = false;
     result = null;
     resultPrice = undefined;
+    showPrice = true;
     saved = false;
     copied = false;
     copyError = false;
@@ -131,11 +145,19 @@
   }
 
   onMount(() => {
+    void loadCardFonts().then(() => fontsReady = true).catch(() => drawFailed = true);
+    canShare = !!navigator.share && !!navigator.canShare?.({
+      files: [new File([new Uint8Array(1)], 'truck.png', { type: 'image/png' })],
+    });
     moments = loadMoments();
     if (lastQueryKey === '' && query.ts == null) {
       lastQueryKey = qk;
       initDefaults();
     }
+    return () => {
+      lookupSeq++;
+      clearTimeout(toastTimer);
+    };
   });
 
   function messageFor(code: 'beforeFirst' | 'future' | 'notFound'): string {
@@ -165,7 +187,7 @@
       result = res;
       resultTs = ts;
       resultTz = zone;
-      resultName = who.trim().slice(0, 40) || COPY.find.unnamed;
+      resultName = who.trim().slice(0, 40) || TIME.unnamed;
       searching = false;
     } catch {
       if (seq !== lookupSeq) return;
@@ -186,17 +208,20 @@
       return;
     }
     const nowSec = Math.floor(Date.now() / 1000);
-    if (zoned.ts < GENESIS_TIMESTAMP) {
+    // The minute picker cannot represent seconds from a preset or shared URL.
+    const ts = result && zone === resultTz && Math.floor(resultTs / 60) === Math.floor(zoned.ts / 60)
+      ? resultTs : zoned.ts;
+    if (ts < GENESIS_TIMESTAMP) {
       clearResult();
       formError = COPY.find.beforeFirst;
       return;
     }
-    if (zoned.ts > nowSec) {
+    if (ts > nowSec) {
       clearResult();
       formError = COPY.find.inFuture;
       return;
     }
-    void runLookup(zoned.ts, zone, name, zoned.ambiguous);
+    void runLookup(ts, zone, name, zoned.ambiguous);
   }
 
   $: sparse =
@@ -204,8 +229,9 @@
 
   $: shareLink =
     result != null && typeof location !== 'undefined'
-      ? `${location.origin}${location.pathname}${buildFindHash({ ts: resultTs, tz: resultTz, name: resultName === COPY.find.unnamed ? '' : resultName })}`
+      ? `${location.origin}${location.pathname}${buildFindHash({ ts: resultTs, tz: resultTz, name: resultName === TIME.unnamed ? '' : resultName })}`
       : '';
+  $: if (shareLink && location.href !== shareLink) history.replaceState(history.state, '', shareLink);
 
   $: currency = $settings.currency;
   $: if (result) {
@@ -219,19 +245,18 @@
       });
   }
   $: stats = result ? snapshot(result.winner, result.tipHeight) : null;
-  $: theme = $settings.theme;
-  $: if (canvasEl && result) {
-    theme;
+  $: driver = result ? blockDriver(result.winner) : null;
+  $: card = result ? {
+    theme, showPrice, name: resultName, tz: resultTz,
+    height: result.winner.height, hash: result.winner.id,
+    blockTs: result.winner.timestamp, gapSeconds: result.gapSeconds,
+    priceEur: resultPrice ?? null, miner: driver, nTx: result.winner.tx_count,
+    fullness: result.winner.weight ? result.winner.weight / 4_000_000 : undefined,
+  } satisfies CardInput : null;
+  $: busy = !fontsReady || drawFailed || downloading || resultPrice === undefined;
+  $: if (canvasEl && stampEl && card && fontsReady) {
     try {
-      drawCard(canvasEl, {
-        name: resultName,
-        height: result.winner.height,
-        hash: result.winner.id,
-        tz: resultTz,
-        blockTs: result.winner.timestamp,
-        gapSeconds: result.gapSeconds,
-        priceEur: resultPrice ?? null,
-      });
+      drawCard(canvasEl, card, stampEl);
       drawFailed = false;
     } catch {
       drawFailed = true;
@@ -240,7 +265,7 @@
 
   function onNameInput(event: Event) {
     if (!result) return;
-    resultName = (event.currentTarget as HTMLInputElement).value.trim().slice(0, 40) || COPY.find.unnamed;
+    resultName = (event.currentTarget as HTMLInputElement).value.trim().slice(0, 40) || TIME.unnamed;
     saved = false;
   }
 
@@ -264,13 +289,13 @@
   }
 
   function openSaved(m: Moment) {
-    navigate(buildFindHash({ ts: m.ts, tz: m.tz, name: m.name === COPY.find.unnamed ? '' : m.name }));
+    navigate(buildFindHash({ ts: m.ts, tz: m.tz, name: m.name === TIME.unnamed ? '' : m.name }));
   }
 
   async function copyShare() {
     if (!shareLink) return;
     copyError = false;
-    const text = `${COPY.find.shareCopyPrefix}${shareLink}`;
+    const text = shareLink;
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
@@ -295,25 +320,45 @@
     }
   }
 
-  async function downloadCard() {
-    if (!canvasEl || !result || downloading) return;
-    const canvas = canvasEl;
-    const height = result.winner.height;
+  async function downloadCard(format: CardFormat, share = false) {
+    if (!card || busy) return;
+    const filename = `timechain-truck-${card.height}.png`;
     const seq = lookupSeq;
     downloading = true;
     exportFailed = false;
     try {
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        stampEl?.animate([
+          { transform: 'scale(1.25)', opacity: 0.45 },
+          { transform: 'scale(.9)', offset: 0.65 },
+          { transform: 'scale(1)', opacity: 1 },
+        ], { duration: 280, easing: 'ease-out' });
+      }
+      const blob = await renderPng({ ...card, format });
       if (seq !== lookupSeq) return;
-      if (!blob) throw new Error(TIME.exportError);
+      if (share) {
+        const files = [new File([blob], filename, { type: 'image/png' })];
+        if (navigator.canShare?.({ files })) {
+          await navigator.share({ files });
+          return;
+        }
+      }
       const url = URL.createObjectURL(blob);
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `timechain-express-block-${height}.png`;
+      if ('download' in a && !share) a.download = filename;
+      else {
+        window.open(url, '_blank', 'noopener,noreferrer');
+        return;
+      }
       document.body.appendChild(a);
       try { a.click(); } finally { a.remove(); }
-    } catch {
+      savedPng = true;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => savedPng = false, 2200);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
       if (seq === lookupSeq) exportFailed = true;
     } finally {
       downloading = false;
@@ -322,22 +367,35 @@
 
   function pickQuickMoment(moment: (typeof TIME.quickMoments)[number]) {
     if (searching || $exampleMode) return;
-    name = moment.name;
-    dateStr = moment.date;
-    timeStr = moment.time;
-    tz = moment.tz;
-    const parsed = zonedToUnix(moment.date, moment.time, moment.tz);
-    if (parsed.ok && parsed.ts != null) {
-      navigate(buildFindHash({ ts: parsed.ts, tz: moment.tz, name: moment.name }));
-    }
+    const fact = STORY_FACTS.find(({ height }) => height === moment.height);
+    if (fact) navigate(buildFindHash({ ts: fact.timestamp, tz: 'UTC', name: moment.name }));
   }
 
 </script>
 
-<div>
+{#if savedPng}<Toast saved />{/if}
+
+<div class="time-machine">
   <div class="page-head">
-    <h1>{COPY.find.title}</h1>
-    <p>{TIME.subtitle}</p>
+    <svg class="clock" class:rewinding={searching} viewBox="0 0 120 120" aria-hidden="true">
+      <circle cx="60" cy="62" r="54" fill="var(--road-edge)" />
+      <circle cx="60" cy="58" r="54" fill="var(--sun)" />
+      <circle cx="60" cy="58" r="45" fill="var(--paper-card)" />
+      {#each Array(12) as _, i}
+        <circle cx="60" cy="21" r={i % 3 ? 1 : 2} transform={`rotate(${i * 30} 60 58)`} fill="var(--ink)" />
+      {/each}
+      <g transform={`rotate(${(hours || 0) * 30 + (minutes || 0) / 2} 60 58)`}>
+        <path class="hour-hand" d="M60 58 V37" stroke-width="5" />
+      </g>
+      <g transform={`rotate(${(minutes || 0) * 6} 60 58)`}>
+        <path class="minute-hand" d="M60 58 V28" stroke-width="3" />
+      </g>
+      <circle cx="60" cy="58" r="4" fill="var(--orange)" />
+    </svg>
+    <div>
+      <h1>{COPY.find.title}</h1>
+      <p>{TIME.subtitle}</p>
+    </div>
   </div>
 
   {#if $exampleMode}
@@ -347,17 +405,18 @@
     </div>
   {:else}
     <div class="find-layout">
-      <div class="stack">
+      <div class="stack lookup">
         <form class="card find-form" on:submit={onSubmit}>
           <div class="field">
-            <label for="find-name">{COPY.find.nameLabel}</label>
+            <label for="find-name">{TIME.nameLabel}</label>
             <input
               id="find-name"
+              name="name"
               type="text"
               maxlength="40"
               disabled={searching}
               autocomplete="off"
-              placeholder={COPY.find.namePlaceholder}
+              placeholder={TIME.placeholder}
               bind:value={name}
               on:input={onNameInput}
             />
@@ -367,7 +426,7 @@
           <div class="field-row">
             <div class="field">
               <label for="find-date">{COPY.find.dateLabel}</label>
-              <input id="find-date" type="date" bind:value={dateStr} required />
+              <input id="find-date" type="date" min="2009-01-03" max={today} bind:value={dateStr} required />
             </div>
             <div class="field">
               <label for="find-time">{COPY.find.timeLabel}</label>
@@ -401,7 +460,7 @@
           <div class="quick-moments">
             <span class="quick-moments-label">{TIME.quickTitle}</span>
             <div class="quick-moments-row">
-              {#each TIME.quickMoments as m (m.date + m.time)}
+              {#each TIME.quickMoments as m (m.height)}
                 <button type="button" class="quick-chip" disabled={searching} on:click={() => pickQuickMoment(m)}>
                   {m.label}
                 </button>
@@ -420,11 +479,113 @@
           </div>
         </form>
 
-        {#if moments.length > 0}
-          <section class="card" aria-labelledby="saved-title">
-            <div class="card-head">
-              <h2 id="saved-title" style="font-size:20px">{COPY.find.savedTitle}</h2>
+        {#if result}
+          <section class="match" aria-labelledby="result-title">
+            <h2 id="result-title">{TIME.closest}</h2>
+            <div class="match-line">
+              <a class="result-block" href={`#/truck/${result.winner.height}`}>{fillCopy(COPY.find.resultBlock, { height: formatInt(result.winner.height) })}</a>
+              <span class="result-gap">{gapLabel(result.gapSeconds)}</span>
             </div>
+            {#if driver && driver !== COPY.truck.driverUnknown}
+              <div>
+                <span class="driver-badge">{fillCopy(COPY.truck.driverBadge, { driver })}</span>
+              </div>
+            {/if}
+            <div class="result-stamps">
+              <div>{fillCopy(COPY.find.resultStampLocal, { date: momentStamp(result.winner.timestamp, resultTz), tz: resultTz })}</div>
+              {#if resultTz !== 'UTC'}
+                <div class="muted">{fillCopy(COPY.find.resultStampUtc, { stamp: formatUtcStamp(result.winner.timestamp) })}</div>
+              {/if}
+            </div>
+
+            {#if sparse}
+              <p class="sparse-note">{COPY.find.sparse}</p>
+            {/if}
+
+            <details class="nearby">
+              <summary>{COPY.find.neighboursTitle}</summary>
+              <div class="neighbours">
+                {#if result.prior}
+                  <a class="neighbour" href={`#/truck/${result.prior.height}`}>
+                    <span class="neighbour-tag">{TIME.previous}</span>
+                    <span class="neighbour-block">{fillCopy(COPY.find.blockLink, { height: formatInt(result.prior.height) })}</span>
+                    <span class="neighbour-gap">{formatDateTimeLocal(result.prior.timestamp, resultTz)} ({resultTz})</span>
+                    <span class="neighbour-gap">{gapLabel(result.prior.timestamp - resultTs)}</span>
+                  </a>
+                {/if}
+                <a class="neighbour winner" href={`#/truck/${result.winner.height}`}>
+                  <span class="neighbour-tag">{COPY.find.winnerBadge}</span>
+                  <span class="neighbour-block">{fillCopy(COPY.find.blockLink, { height: formatInt(result.winner.height) })}</span>
+                  <span class="neighbour-gap">{formatDateTimeLocal(result.winner.timestamp, resultTz)} ({resultTz})</span>
+                  <span class="neighbour-gap">{gapLabel(result.gapSeconds)}</span>
+                </a>
+                {#if result.next}
+                  <a class="neighbour" href={`#/truck/${result.next.height}`}>
+                    <span class="neighbour-tag">{TIME.next}</span>
+                    <span class="neighbour-block">{fillCopy(COPY.find.blockLink, { height: formatInt(result.next.height) })}</span>
+                    <span class="neighbour-gap">{formatDateTimeLocal(result.next.timestamp, resultTz)} ({resultTz})</span>
+                    <span class="neighbour-gap">{gapLabel(result.next.timestamp - resultTs)}</span>
+                  </a>
+                {/if}
+              </div>
+            </details>
+            {#if stats}
+              <details class="snapshot" bind:open={snapshotOpen}>
+                <summary>{TIME.snapshot}</summary>
+                <p class="hint">{fillCopy(TIME.context, { height: formatInt(result.winner.height), source: TIME.sources[result.source] })}</p>
+                <dl>
+                  <div>
+                    <dt>{TIME.price}</dt>
+                    <dd aria-live="polite">{resultPrice === undefined ? TIME.checking : priceLabel(resultPrice)}</dd>
+                  </div>
+                  <div><dt>{TIME.subsidy}</dt><dd>{subsidyLabel(result.winner.height)}</dd></div>
+                  <div>
+                    <dt>{TIME.since}</dt>
+                    <dd>
+                      {stats.since == null ? TIME.unavailable : formatInt(stats.since)}
+                      {#if stats.since != null}<small>{fillCopy(TIME.tip, { height: formatInt(result.tipHeight) })}</small>{/if}
+                    </dd>
+                  </div>
+                  <div><dt>{TIME.tx}</dt><dd>{stats.transactions == null ? TIME.unavailable : formatInt(stats.transactions)}</dd></div>
+                  <div><dt>{TIME.size}</dt><dd>{stats.bytes == null ? TIME.unavailable : fillCopy(TIME.bytes, { count: formatInt(stats.bytes) })}</dd></div>
+                  <div><dt>{TIME.difficulty}</dt><dd>{stats.difficulty ?? TIME.unavailable}</dd></div>
+                </dl>
+                {#if resultPrice !== undefined}
+                  <p class="hint">{resultPrice != null ? TIME.estimate : result.winner.timestamp < PRICE_START ? TIME.early : TIME.missing}</p>
+                {/if}
+                <p class="hint">{TIME.subsidyNote}</p>
+              </details>
+            {/if}
+
+            {#if nerd}
+              <div class="nerd-line">
+                {#if result.winner.mediantime != null}
+                  <div>{fillCopy(COPY.find.nerdMedianTime, { date: formatUtcStamp(result.winner.mediantime) })}</div>
+                {/if}
+                <div>{fillCopy(COPY.find.nerdUnix, { ts: result.winner.timestamp })}</div>
+              </div>
+            {/if}
+
+            <details>
+              <summary>{TIME.why}</summary>
+              <p>{fillCopy(COPY.find.compared, { count: result.compared })} {TIME.method}</p>
+              <p class="caveat">{COPY.find.caveat}</p>
+            </details>
+
+            <div class="result-actions">
+              <a class="btn" href={`#/truck/${result.winner.height}`}>{TIME.openTruck}</a>
+              <a
+                class="external"
+                href={`https://mempool.space/block/${result.winner.id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >{TIME.explorer}</a>
+            </div>
+          </section>
+        {/if}
+        {#if moments.length > 0}
+          <details class="saved">
+            <summary>{COPY.find.savedTitle} ({moments.length})</summary>
             <div class="saved-list">
               {#each moments as m (m.ts + '|' + m.tz)}
                 <div class="saved-item">
@@ -445,16 +606,13 @@
                 </div>
               {/each}
             </div>
-          </section>
-        {:else}
-          <section class="card">
-            <h2 style="font-size:20px">{COPY.find.savedTitle}</h2>
-            <p class="hint">{COPY.find.savedEmpty}</p>
-          </section>
+          </details>
+        {:else if !result}
+          <p class="hint">{COPY.find.savedEmpty}</p>
         {/if}
       </div>
 
-      <div class="stack">
+      <div class="stack output">
         {#if searching && !result}
           <div class="state-panel">
             <span class="spinner"></span>
@@ -480,137 +638,53 @@
         {/if}
 
         {#if result}
-          <section class="result-card" aria-labelledby="result-title">
-            <h2 id="result-title" style="font-size:21px">{TIME.closest}</h2>
-            <div>{fillCopy(COPY.find.localTimeNote, { date: momentStamp(resultTs, resultTz), tz: resultTz })}</div>
-            <div class="result-block">{fillCopy(COPY.find.resultBlock, { height: formatInt(result.winner.height) })}</div>
-            {#if blockDriver(result.winner)}
-              <div>
-                <span class="driver-badge">{fillCopy(COPY.truck.driverBadge, { driver: blockDriver(result.winner) ?? '' })}</span>
-              </div>
+          <section class="keepsake" aria-labelledby="card-title">
+            <h2 id="card-title">{TIME.ticket}</h2>
+            {#if resultPrice != null}
+              <label class="show-price">
+                <input type="checkbox" bind:checked={showPrice} /> {TIME.showPrice}
+              </label>
             {/if}
-            <div class="result-gap">{gapLabel(result.gapSeconds)}</div>
-            <div class="result-stamps">
-              <div>{fillCopy(COPY.find.resultStampLocal, { date: momentStamp(result.winner.timestamp, resultTz), tz: resultTz })}</div>
-              <div class="muted">{fillCopy(COPY.find.resultStampUtc, { stamp: formatUtcStamp(result.winner.timestamp) })}</div>
+            <fieldset class="themes">
+              <legend class="sr-only">{TIME.themeLabel}</legend>
+              {#each themes as option}
+                <label>
+                  <input type="radio" name="theme" value={option} bind:group={theme} class="sr-only" />
+                  <span>{TIME.themes[option]}</span>
+                </label>
+              {/each}
+            </fieldset>
+            <div class="print" class:failed={drawFailed} role="img" aria-label={fillCopy(TIME.alt, { name: resultName, height: formatInt(result.winner.height) })}>
+              <canvas bind:this={canvasEl} width="900" height="1200"></canvas>
+              <canvas class="postmark" bind:this={stampEl} width="900" height="1200"></canvas>
             </div>
-
-            {#if sparse}
-              <p class="sparse-note">{COPY.find.sparse}</p>
+            {#if drawFailed || exportFailed}
+              <p class="form-error" role="alert">{drawFailed ? TIME.drawError : TIME.exportError}</p>
             {/if}
-
-            {#if stats}
-              <section class="snapshot" aria-labelledby="snapshot-title">
-                <h3 id="snapshot-title">{TIME.snapshot}</h3>
-                <p class="hint">{fillCopy(TIME.context, { height: formatInt(result.winner.height), source: TIME.sources[result.source] })}</p>
-                <dl>
-                  <div>
-                    <dt>{TIME.price}</dt>
-                    <dd aria-live="polite">{resultPrice === undefined ? TIME.checking : priceLabel(resultPrice)}</dd>
-                  </div>
-                  <div><dt>{TIME.subsidy}</dt><dd>{subsidyLabel(result.winner.height)}</dd></div>
-                  <div>
-                    <dt>{TIME.since}</dt>
-                    <dd>{stats.since == null ? TIME.unavailable : formatInt(stats.since)}</dd>
-                    {#if stats.since != null}<small>{fillCopy(TIME.tip, { height: formatInt(result.tipHeight) })}</small>{/if}
-                  </div>
-                  <div><dt>{TIME.tx}</dt><dd>{stats.transactions == null ? TIME.unavailable : formatInt(stats.transactions)}</dd></div>
-                  <div><dt>{TIME.size}</dt><dd>{stats.bytes == null ? TIME.unavailable : fillCopy(TIME.bytes, { count: formatInt(stats.bytes) })}</dd></div>
-                  <div><dt>{TIME.difficulty}</dt><dd>{stats.difficulty ?? TIME.unavailable}</dd></div>
-                </dl>
-                {#if resultPrice !== undefined}
-                  <p class="hint">{resultPrice != null ? TIME.estimate : result.winner.timestamp < PRICE_START ? TIME.early : TIME.missing}</p>
-                {/if}
-                <p class="hint">{TIME.subsidyNote}</p>
-              </section>
-            {/if}
-
-            {#if nerd}
-              <div class="nerd-line">
-                {#if result.winner.mediantime != null}
-                  <div>{fillCopy(COPY.find.nerdMedianTime, { date: formatUtcStamp(result.winner.mediantime) })}</div>
-                {/if}
-                <div>{fillCopy(COPY.find.nerdUnix, { ts: result.winner.timestamp })}</div>
-              </div>
-            {/if}
-
-            <details>
-              <summary>{TIME.why}</summary>
-              <p>{fillCopy(COPY.find.compared, { count: result.compared })} {TIME.method}</p>
-            </details>
-            <p class="caveat">{COPY.find.caveat}</p>
-
-            <div class="result-actions">
-              <a class="btn" href={`#/truck/${result.winner.height}`}>{COPY.find.openTruck}</a>
-              <a
-                class="btn secondary"
-                href={`https://mempool.space/block/${result.winner.id}`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >{COPY.find.openMempool}</a>
-              <button class="btn kraft" type="button" on:click={saveMoment} disabled={saved}>
-                <Icon name="check" size={16} /> {saved ? COPY.find.savedButton : COPY.find.saveButton}
-              </button>
-            </div>
-          </section>
-
-          <section aria-labelledby="neighbours-title">
-            <div class="card-head" style="margin-bottom:8px">
-              <h2 id="neighbours-title" style="font-size:20px">{COPY.find.neighboursTitle}</h2>
-            </div>
-            <div class="neighbours">
-              {#if result.prior}
-                <a class="neighbour" href={`#/truck/${result.prior.height}`}>
-                  <span class="neighbour-tag">{TIME.previous}</span>
-                  <span class="neighbour-block">{fillCopy(COPY.find.blockLink, { height: formatInt(result.prior.height) })}</span>
-                  <span class="neighbour-gap">{formatDateTimeLocal(result.prior.timestamp, resultTz)} ({resultTz})</span>
-                  <span class="neighbour-gap">{gapLabel(result.prior.timestamp - resultTs)}</span>
-                </a>
-              {/if}
-              <a class="neighbour winner" href={`#/truck/${result.winner.height}`}>
-                <span class="neighbour-tag">{COPY.find.winnerBadge}</span>
-                <span class="neighbour-block">{fillCopy(COPY.find.blockLink, { height: formatInt(result.winner.height) })}</span>
-                <span class="neighbour-gap">{formatDateTimeLocal(result.winner.timestamp, resultTz)} ({resultTz})</span>
-                <span class="neighbour-gap">{gapLabel(result.gapSeconds)}</span>
-              </a>
-              {#if result.next}
-                <a class="neighbour" href={`#/truck/${result.next.height}`}>
-                  <span class="neighbour-tag">{TIME.next}</span>
-                  <span class="neighbour-block">{fillCopy(COPY.find.blockLink, { height: formatInt(result.next.height) })}</span>
-                  <span class="neighbour-gap">{formatDateTimeLocal(result.next.timestamp, resultTz)} ({resultTz})</span>
-                  <span class="neighbour-gap">{gapLabel(result.next.timestamp - resultTs)}</span>
-                </a>
+            <div class="downloads">
+              {#each formats as format}
+                <button type="button" class="btn" on:click={() => downloadCard(format)} disabled={busy}>
+                  <Icon name="download" size={16} /> {TIME.download[format]}
+                </button>
+              {/each}
+              {#if canShare}
+                <button type="button" class="btn secondary" on:click={() => downloadCard('portrait', true)} disabled={busy}>{TIME.share}</button>
               {/if}
             </div>
-          </section>
-
-          <section class="share-box" aria-labelledby="share-title">
-            <h3 id="share-title" style="margin:0 0 4px">{COPY.find.shareTitle}</h3>
+            <p class="hint">{COPY.find.cardNote}</p>
             <label class="sr-only" for="share-link">{COPY.find.shareLinkLabel}</label>
             <div class="share-row">
-              <input id="share-link" type="text" readonly value={shareLink} bind:this={shareInputEl} on:focus={(e) => e.currentTarget.select()} />
-              <button class="btn secondary small" type="button" on:click={copyShare}>
-                <Icon name="copy" size={15} /> {copied ? COPY.find.copiedButton : COPY.find.copyButton}
+              <button class="btn kraft" type="button" on:click={saveMoment} disabled={saved}>
+                <Icon name="check" size={16} /> {saved ? COPY.find.savedButton : TIME.save}
+              </button>
+
+              <button class="btn secondary" type="button" on:click={copyShare}>
+                <Icon name="copy" size={15} /> {copied ? COPY.find.copiedButton : TIME.copyLink}
               </button>
             </div>
+            <input id="share-link" type="text" readonly value={shareLink} bind:this={shareInputEl} on:focus={(e) => e.currentTarget.select()} />
             {#if copyError}<p class="form-error" role="alert">{COPY.find.copyFailed}</p>{/if}
             <p class="hint">{COPY.find.shareNote}</p>
-          </section>
-
-          <section class="card" aria-labelledby="card-title">
-            <div class="card-head">
-              <h2 id="card-title" style="font-size:20px">{TIME.ticket}</h2>
-            </div>
-            <div class="card-canvas-wrap">
-              <div class="card-canvas-inner" class:failed={drawFailed} role="img" aria-label={fillCopy(TIME.alt, { height: formatInt(result.winner.height) })}>
-                <canvas bind:this={canvasEl} width="900" height="1200"></canvas>
-              </div>
-              {#if drawFailed || exportFailed}<p class="form-error" role="alert">{drawFailed ? TIME.drawError : TIME.exportError}</p>{/if}
-              <button class="btn" type="button" on:click={downloadCard} disabled={drawFailed || downloading || resultPrice === undefined}>
-                <Icon name="download" size={16} /> {downloading ? TIME.downloading : TIME.download}
-              </button>
-              <p class="hint">{COPY.find.cardNote}</p>
-            </div>
           </section>
         {/if}
       </div>
@@ -619,7 +693,104 @@
 </div>
 
 <style>
-  .snapshot h3 { margin: 0; font-size: 1.2rem; }
+  .page-head {
+    display: flex;
+    gap: clamp(12px, 3vw, 32px);
+    align-items: center;
+    background: radial-gradient(ellipse at 15% 50%, var(--paper-deep), transparent 75%);
+    padding-block: 12px;
+  }
+  .clock {
+    width: clamp(82px, 13vw, 144px);
+    flex: none;
+    stroke: var(--ink);
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .rewinding .hour-hand, .rewinding .minute-hand {
+      transform-origin: 60px 58px;
+      animation: rewind 3s linear infinite;
+    }
+    .rewinding .minute-hand { animation-duration: 750ms; }
+  }
+  @keyframes rewind {
+    to { transform: rotate(-1turn); }
+  }
+  .time-machine .card, .keepsake {
+    background: var(--paper-card);
+    border: 1.5px solid var(--ink);
+    border-radius: 14px;
+    box-shadow: 0 2px 0 rgba(44, 38, 33, 0.12);
+  }
+  .find-preview-card { border-color: var(--ink); box-shadow: 3px 4px 0 var(--road-edge); }
+  .find-preview-stamp { color: var(--stamp-green); }
+  .field input, .field select, #share-link {
+    background: var(--paper-white);
+    border: 1px solid var(--rule-strong);
+    border-radius: 9px;
+    min-width: 0;
+    width: 100%;
+  }
+  #share-link { padding: 10px; font: 13px var(--font-mono); }
+  .field input:focus, .field select:focus, .themes input:focus-visible + span {
+    outline: 3px solid var(--orange-light);
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+  .quick-chip {
+    border: 2px dotted var(--ink-soft);
+    border-radius: 4px;
+    background: var(--paper-white);
+    padding: 6px 10px;
+    min-height: 44px;
+  }
+  .quick-chip:hover { background: var(--sun); border-color: var(--ink); }
+  .keepsake {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: clamp(12px, 4cqi, 24px);
+  }
+  .keepsake h2, .keepsake p { margin: 0; text-align: center; }
+  .show-price { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; }
+  .show-price input { width: 19px; height: 19px; accent-color: var(--teal); }
+  .themes, .downloads, .share-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    margin: 0;
+    width: 100%;
+    min-width: 0;
+    border: none;
+    padding: 0;
+  }
+  .themes span {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 6px 10px;
+    border: 1px solid var(--rule-strong);
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .themes label:hover span { border-color: var(--ink); }
+  .themes input:checked + span { background: var(--sun); border-color: var(--ink); }
+  .print {
+    position: relative;
+    width: min(100%, 430px);
+    overflow: hidden;
+    box-shadow: 0 2px 0 rgba(44, 38, 33, 0.12);
+  }
+  .print canvas { display: block; width: 100%; height: auto; }
+  .postmark { position: absolute; inset: 0; transform-origin: 77% 70.5%; }
+  .print.failed { display: none; }
+  .keepsake .btn { flex: 1 1 auto; max-width: 100%; white-space: normal; }
+  .snapshot small { display: block; font: 500 13px/1.4 var(--font-body); }
   .snapshot dl {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -644,8 +815,6 @@
   summary { cursor: pointer; font-weight: 700; }
   summary:hover { text-decoration: underline; }
   details p { margin: 8px 0 0; }
-  .card-canvas-inner.failed { display: none; }
-  .card-canvas-wrap .btn { max-width: 100%; white-space: normal; }
   @container (max-width: 335px) {
     .snapshot dl { grid-template-columns: minmax(0, 1fr); }
   }
@@ -653,68 +822,31 @@
     container-type: inline-size;
     min-width: 0;
   }
-  .find-form .btn,
-  .result-actions .btn {
-    flex: 1 1 auto;
-  }
-  .saved-meta,
-  .neighbour-gap,
-  .result-card {
-    overflow-wrap: anywhere;
-  }
-  .result-card {
-    --inset: clamp(16px, 5cqi, 28px);
-    padding: var(--inset);
-    background:
-      repeating-linear-gradient(115deg,
-        var(--orange) 0 14px, transparent 14px 23px,
-        var(--ink-hi) 23px 37px, transparent 37px 46px)
-        top / 100% 6px no-repeat,
-      linear-gradient(150deg, var(--card-hi), var(--card-warm));
-    border: 1px solid var(--line-strong);
-    box-shadow: var(--shadow-md);
-  }
-  .result-card h2 {
-    color: var(--kraft-ink);
-    margin-top: 6px;
-    text-wrap: balance;
-  }
-  .result-block {
-    font-size: clamp(28px, 9cqi, 48px);
-  }
-  .result-gap {
-    color: var(--green);
-    background: var(--card);
-    border: 1px solid currentColor;
-    border-radius: 5px;
-    box-shadow: none;
-  }
-  .result-stamps {
-    margin-block: 4px;
-    border-block: 1px dashed var(--line-strong);
-    padding-block: 12px;
-    font-variant-numeric: tabular-nums;
-  }
-  .result-stamps > :first-child,
-  .neighbour-gap:last-child {
-    font-weight: 700;
-  }
-  .neighbour-gap:last-child {
-    margin-top: auto;
-    padding-top: 6px;
-  }
-  .result-actions {
-    border-top: 1px dashed var(--line-strong);
-    margin-inline: calc(-1 * var(--inset));
-    padding: 16px var(--inset) 0;
-  }
+  .find-form .btn { flex: 1; }
+  .find-layout { gap: 30px; }
+  .match, .saved { overflow-wrap: anywhere; padding-inline: 4px; }
+  .match h2 { font-size: 19px; margin: 4px 0 8px; color: var(--ink-soft); }
+  .match-line, .result-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; }
+  .result-block { color: var(--ink); font: 750 clamp(26px, 6cqi, 36px)/1.2 var(--font-head); text-decoration: none; }
+  .result-block:hover { text-decoration: underline; }
+  .result-gap { background: var(--tier-economy-soft); color: var(--ink); border: none; box-shadow: none; }
+  .result-stamps { margin: 8px 0 16px; font-variant-numeric: tabular-nums; }
+  .result-stamps > :first-child { font-weight: 700; }
+  .result-actions { margin-top: 14px; }
+  .external { font-weight: 650; }
+  details { border-top: 1px solid var(--rule-strong); }
+  summary { padding: 11px 0; }
+  details[open] { padding-bottom: 12px; }
+  .saved-meta, .neighbour-gap { overflow-wrap: anywhere; }
+  .neighbour-gap:last-child { margin-top: auto; font-weight: 700; }
   @container (max-width: 490px) {
-    .neighbours {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .result-actions .btn {
-      flex-basis: 100%;
-    }
+    .neighbours { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 900px) {
+    .find-layout { gap: 18px; }
+    .lookup { display: contents; }
+    .find-form { container-type: inline-size; }
+    .output { grid-row: 2; }
   }
   @container (max-width: 370px) {
     .field-row {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { COPY, fillCopy } from '../lib/copy';
+  import { HOUSE, COPY, fillCopy } from '../lib/copy';
   import {
     addressFlow,
     confirmedBalance,
@@ -15,7 +15,8 @@
   import type { AddressInfo, AddressUtxo, Tx } from '../lib/types';
 
   import Icon from '../components/Icon.svelte';
-  import SearchBox from '../components/SearchBox.svelte';
+  import House from '../components/House.svelte';
+  import HouseLookup from '../components/HouseLookup.svelte';
 
   export let address: string;
 
@@ -121,22 +122,21 @@
     }
   }
 
-  function flowLabel(tx: Tx): string {
-    if (!parsed) return '';
-    const flow = addressFlow(tx, parsed.address);
+  function flowLabel(flow: ReturnType<typeof addressFlow>, units: Units): string {
     if (flow.sent === 0) return fillCopy(COPY.address.incoming, { amount: formatAmount(flow.received, units) });
     if (flow.received === 0) return fillCopy(COPY.address.outgoing, { amount: formatAmount(flow.sent, units) });
     return fillCopy(COPY.address.change, { amount: formatAmount(flow.net, units) });
   }
 </script>
 
+{#if !address}
+  <HouseLookup />
+{:else}
 <div class="holdings-page">
   <div class="page-head">
     <h1>{COPY.address.title}</h1>
     <p>{COPY.address.subtitle}</p>
   </div>
-
-  <SearchBox inputId="address-search" allowExample />
 
   {#if $exampleMode}
     <p class="hint">{COPY.address.exampleNote}</p>
@@ -158,8 +158,16 @@
       <button class="btn" type="button" on:click={load}>{COPY.common.retry}</button>
     </div>
   {:else}
-    <section class="card holdings-hero">
-      <p class="holdings-kicker">{kindLabel}</p>
+    <section class="holdings-hero">
+      <House landscape kind={parsed?.kind} />
+      <div>
+      <span class="format">{kindLabel}</span>
+      <h2>{balanceParts.label}</h2>
+      {#if balanceParts.sub}<p>{balanceParts.sub}</p>{/if}
+      <dl>
+        <div><dt>{HOUSE.confirmed}</dt><dd>{formatAmount(confirmed, units)}</dd></div>
+        <div><dt>{HOUSE.pending}</dt><dd>{formatAmount(pending, units)}</dd></div>
+      </dl>
       <p class="holdings-id mono">{canonical}</p>
       <div class="btn-row">
         <button class="btn secondary small" type="button" on:click={copyAddress}>
@@ -170,47 +178,27 @@
         </a>
       </div>
       <p class="hint">{COPY.address.privacy}</p>
+      </div>
     </section>
 
-    <div class="tile-grid holdings-tiles">
-      <div class="tile tile-amount">
-        <span class="tile-label">{COPY.address.balance}</span>
-        <span class="tile-value">{balanceParts.label}</span>
-        {#if balanceParts.sub}<span class="tile-sub">{balanceParts.sub}</span>{/if}
-      </div>
-      <div class="tile">
-        <span class="tile-label">{COPY.address.received}</span>
-        <span class="tile-value">{formatAmount(received, units)}</span>
-      </div>
-      <div class="tile">
-        <span class="tile-label">{COPY.address.sent}</span>
-        <span class="tile-value">{formatAmount(sent, units)}</span>
-      </div>
-      <div class="tile">
-        <span class="tile-label">{COPY.address.txCount}</span>
-        <span class="tile-value">{formatInt(txCount)}</span>
-        <span class="tile-sub">{fillCopy(COPY.common.parcelMany, { count: formatInt(txCount) })}</span>
-      </div>
-    </div>
+    <dl class="totals">
+      <div><dt>{COPY.address.received}</dt><dd>{formatAmount(received, units)}</dd></div>
+      <div><dt>{COPY.address.sent}</dt><dd>{formatAmount(sent, units)}</dd></div>
+      <div><dt>{COPY.address.txCount}</dt><dd>{formatInt(txCount)}</dd></div>
+      <div><dt>{COPY.address.utxoCount}</dt><dd>{utxoUnavailable ? HOUSE.unavailable : formatInt(utxos.length)}</dd></div>
+    </dl>
 
-    <section class="card">
-      <dl class="holdings-stats">
-        <div><dt>{COPY.address.confirmed}</dt><dd>{formatAmount(confirmed, units)}</dd></div>
-        <div><dt>{COPY.address.unconfirmed}</dt><dd>{formatAmount(pending, units)}</dd></div>
-        <div><dt>{COPY.address.utxoCount}</dt><dd>{utxoUnavailable ? '—' : formatInt(utxos.length)}</dd></div>
-      </dl>
-    </section>
-
-    <section class="card" aria-labelledby="address-history-title">
+    <section aria-labelledby="address-history-title">
       <h2 id="address-history-title">{COPY.address.historyTitle}</h2>
       {#if txs.length === 0}
         <p class="hint">{COPY.address.historyEmpty}</p>
       {:else}
-        <div class="holdings-list">
+        <div class="ledger">
           {#each txs.slice(0, visibleTxs) as tx (tx.txid)}
-            <a class="holdings-row" href={`#/tx/${tx.txid}`}>
+            {@const flow = addressFlow(tx, canonical)}
+            <a href={`#/tx/${tx.txid}`}>
               <span class="mono">{shortId(tx.txid)}</span>
-              <strong>{flowLabel(tx)}</strong>
+              <strong class:incoming={flow.net >= 0}>{flowLabel(flow, units)}</strong>
               <span class="muted">
                 {tx.status?.confirmed && tx.status.block_height != null
                   ? fillCopy(COPY.truck.title, { height: formatInt(tx.status.block_height) })
@@ -234,16 +222,16 @@
       {/if}
     </section>
 
-    <section class="card" aria-labelledby="address-utxo-title">
+    <section aria-labelledby="address-utxo-title">
       <h2 id="address-utxo-title">{COPY.address.utxoTitle}</h2>
       {#if utxoUnavailable}
         <p class="hint">{COPY.address.utxoUnavailable}</p>
       {:else if utxos.length === 0}
         <p class="hint">{COPY.address.utxoEmpty}</p>
       {:else}
-        <div class="holdings-list">
+        <div class="ledger unspent">
           {#each utxos.slice(0, 25) as utxo (utxo.txid + ':' + utxo.vout)}
-            <a class="holdings-row" href={`#/tx/${utxo.txid}`}>
+            <a href={`#/tx/${utxo.txid}`}>
               <span class="mono">{shortId(utxo.txid)}:{utxo.vout}</span>
               <strong>{formatAmount(utxo.value, units)}</strong>
             </a>
@@ -253,3 +241,33 @@
     </section>
   {/if}
 </div>
+{/if}
+
+<style>
+  .holdings-page { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .holdings-hero { display: grid; align-items: center; grid-template-columns: 38% minmax(0, 1fr); gap: 32px; }
+  .holdings-hero h2 { font-size: clamp(30px, 4vw, 56px); overflow-wrap: anywhere; margin-top: 12px; }
+  .holdings-hero p { margin: 10px 0; }
+  .format, strong { display: inline-block; padding: 4px 10px; background: var(--tier-rushed-soft); border-radius: 8px; font-size: 14px; }
+  .format { background: var(--paper-deep); font-weight: 700; }
+  strong.incoming { background: var(--tier-economy-soft); color: var(--ink); }
+  dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 16px 0; }
+  .totals { grid-template-columns: 2fr 2fr 1fr 1fr; border-block: 1px solid var(--rule-strong); padding: 16px 0; margin: 0; }
+  dt { color: var(--ink-soft); font-size: 14px; }
+  dd { margin: 4px 0 0; font: 600 15px var(--font-mono); overflow-wrap: anywhere; }
+  .ledger { margin: 12px 0; }
+  .ledger a {
+    color: var(--ink); text-decoration: none; display: grid; align-items: center; justify-items: start;
+    grid-template-columns: 1fr 1.3fr 1fr 1fr; gap: 8px; padding: 14px 0; border-top: 1px solid var(--rule);
+    overflow-wrap: anywhere;
+  }
+  .ledger a:hover { background: var(--paper-card); }
+  .unspent a { grid-template-columns: 1fr 1fr; }
+  .unspent strong { background: none; font-family: var(--font-mono); }
+  @media (max-width: 780px) {
+    .holdings-hero { grid-template-columns: 100%; gap: 12px; }
+    .holdings-hero > :global(svg) { max-width: 260px; margin: auto; }
+    .totals, .ledger a { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    strong, dd, .ledger a { font-size: 13px; }
+  }
+</style>

@@ -1,222 +1,313 @@
 <script lang="ts">
-  import { depotSky } from './TruckSVG.svelte';
-  import { BLOCK_CAPACITY_VB } from '../lib/config';
+  import { onMount } from 'svelte';
+  import { BLOCK_CAPACITY_VB, type Tier } from '../lib/config';
   import { fillCopy } from '../lib/copy';
-  import { formatInt, formatParcels, formatPercent, formatRate } from '../lib/format';
+  import { formatFullness, formatInt, formatParcels, formatRate } from '../lib/format';
   import { live } from '../lib/live';
+  import { isPhone } from '../lib/phone';
   import { ROAD } from '../lib/roadCopy';
-  import type { MempoolBlock } from '../lib/types';
+  import type { TruckParcel } from '../lib/truck';
+  import type { Block } from '../lib/types';
+  import { blockDriver, blockVSizeOf } from '../lib/view';
+  import TruckSVG from './TruckSVG.svelte';
+  import RoadSurprise from './RoadSurprise.svelte';
+  import DepotCelebration from './DepotCelebration.svelte';
+  import { goldPaint, goldUnlocked, togglePaint } from '../lib/store';
 
-  const liveState = live.state;
-  let dialog: HTMLDialogElement;
-  let ambient = false;
-  let width = 0;
-  const arrival = $liveState.newBlockSeq;
-  const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' });
+  export let block: Block | null = null;
+  export let parcels: TruckParcel[] = [];
+  export let marketM = 2;
+  export let selectedTxid: string | null = null;
+  export let activeTier: Tier | null = null;
+  export let onselect: (txid: string) => void;
+  export let loading = false;
 
-  function truck(block: MempoolBlock, index: number) {
-    // The last projection can pool the remaining mempool into one oversized bucket.
-    const ratio = block.blockVSize / BLOCK_CAPACITY_VB;
-    const position = index === 0 ? ROAD.next : fillCopy(ROAD.later, { n: index + 1 });
-    const load = ratio > 1 ? ROAD.overflow : formatPercent(ratio, ratio < .1 && ratio > 0 ? 1 : 0);
-    const summary = fillCopy(ROAD.summary, { position, parcels: formatParcels(block.nTx), load });
-    return { position, load, summary, ratio };
+  const state = live.state;
+  let viewport: HTMLElement;
+  let now = Date.now();
+  let expanded = false;
+  let stage = { block, parcels, loading };
+  let motion: 'idle' | 'leaving' | 'entering' = 'idle';
+  let timer: ReturnType<typeof setTimeout>;
+  let sequence = $state.newBlockSeq;
+
+  // Keep the departing cargo intact while the new summary loads.
+  $: updateStage($state.newBlockSeq, { block, parcels, loading });
+  function updateStage(seq: number, incoming: typeof stage) {
+    if (seq !== sequence) {
+      sequence = seq;
+      clearTimeout(timer);
+      if (seq && stage.block && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        motion = 'leaving';
+        timer = setTimeout(() => {
+          stage = { block, parcels, loading };
+          motion = 'entering';
+          timer = setTimeout(() => motion = 'idle', 550);
+        }, 650);
+      } else motion = 'idle';
+    }
+    if (motion !== 'leaving') stage = incoming;
   }
+  onMount(() => {
+    const center = () => viewport.scrollLeft = (viewport.scrollWidth - viewport.clientWidth) / 2;
+    center();
+    const observer = new ResizeObserver(center);
+    observer.observe(viewport);
+    const clock = setInterval(() => now = Date.now(), 30000);
+    return () => { observer.disconnect(); clearInterval(clock); clearTimeout(timer); };
+  });
 
-  $: projections = $liveState.projected;
-  $: slots = Math.max(2, Math.min(8, Math.floor(width / 110)));
-  $: trucks = projections.slice(0, slots).map(truck);
-  $: hidden = projections.length - trucks.length;
-  $: sky = $depotSky;
+  const number = (height: number) => fillCopy(ROAD.number, { height: formatInt(height) });
+  const title = (height: number) => fillCopy(ROAD.truck, { height: formatInt(height) });
+  const fullness = (size: number) => fillCopy(ROAD.full, { ratio: formatFullness(size / BLOCK_CAPACITY_VB) });
+  $: height = block?.height ?? $state.tip?.height;
+  $: forecast = $state.projected[0];
+  $: floor = forecast?.feeRange?.[0] ?? $state.feesRecommended?.fastestFee;
+  $: minutes = block ? Math.floor((now / 1000 - block.timestamp) / 60) : 0;
+  $: confirmed = minutes > 1440 || $state.exampleMode ? ROAD.confirmed :
+    minutes < 1 ? ROAD.justNow : fillCopy(ROAD.ago, { minutes });
+  $: driver = blockDriver(block);
+  $: size = blockVSizeOf(block);
+  $: subtitle = block ? [confirmed, formatParcels(block.tx_count), size && fullness(size),
+    driver && fillCopy(ROAD.driver, { name: driver })].filter(Boolean).join(', ') : '';
 </script>
 
-{#snippet scene()}
-  <div class="scene" class:night={sky === 'night'} class:sunset={sky === 'sunset'} bind:clientWidth={width}>
-    {#if trucks.length}
-      <svg viewBox="0 0 {slots * 130} 124" role="img" aria-label={trucks.map(t => t.summary).join('; ')}>
+{#snippet rig(label: string, next = false)}
+  <svg viewBox="0 0 160 95" aria-hidden="true" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="78" cy="91" rx="75" ry="4" stroke="none" fill="var(--rule)"/>
+    <path d="M9 67H149V80H9Z" fill="var(--ink-soft)"/>
+    <rect x="4" y="6" width="103" height="67" rx="6" fill="var(--paper-card)"/>
+    <path d="M5 15H106V21H5ZM5 59H106V65H5Z" stroke="none" fill={next ? 'var(--orange)' : 'var(--teal)'}/>
+    <text x="55" y="45">{label}</text>
+    <path d="M111 77V33Q111 27 118 27H129Q135 27 138 35L146 51L154 55V77Z" fill="var(--orange)"/>
+    <path d="M117 50V34H131L139 50Z" fill="var(--paper-card)"/>
+    <path d="M118 57H123M148 60H154M148 66H154"/>
+    <path d="M145 72H157V78H145Z" fill="var(--road-edge)"/>
+    {#each [28, 126] as x}
+      <circle cx={x} cy="80" r="12" fill="var(--ink)"/>
+      <circle cx={x} cy="80" r="7" fill="var(--paper-card)"/>
+      <circle cx={x} cy="80" r="2" fill="var(--ink)"/>
+    {/each}
+    {#if next}
+      <g class="loading-box">
+        <path d="M3 49H23V68H3Z" fill="var(--tier-normal)"/>
+        <path d="M13 51V58" stroke="var(--paper-white)" stroke-width="5"/>
+      </g>
+    {/if}
+  </svg>
+{/snippet}
+
+<section class="highway" aria-label={ROAD.title}>
+  <div class="viewport" bind:this={viewport}>
+    <div class="world">
+      <svg class="sky" viewBox="0 0 1440 350" preserveAspectRatio="none" aria-hidden="true"
+        stroke="var(--ink)" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
         <defs>
-          <g id="depot-rig" stroke="#1e2d40" stroke-width="2.5" stroke-linejoin="round">
-            <path d="M3 80h101v8H3z" fill="#52667a" />
-            <rect x="2" y="37" width="70" height="44" rx="5" fill="#ffedcf" />
-            <path d="M76 85V51h18l10 17 6 3v14z" fill="#ff8c36" />
-            <path d="M81 56h10l7 12H81z" fill="#addbe5" />
-            <path d="M103 77h6" stroke="#fff1ad" stroke-width="4" />
-            <g fill="#fff4da" stroke-width="6">
-              <circle cx="19" cy="88" r="7" />
-              <circle cx="90" cy="88" r="7" />
-            </g>
+          <path id="cloud" d="M0 36Q2 17 20 19C24 -5 63 -9 70 22Q97 17 97 38Q97 45 83 45H11Q0 45 0 36Z" fill="var(--paper-white)"/>
+          <g id="pine">
+            <path d="M0 0V-24" />
+            <path d="M-14 -14Q-10 -46 0 -73Q10 -49 14 -14Q0 -6 -14 -14Z" fill="var(--tier-economy)"/>
+            <path d="M0 -12V-39L-5 -44M0 -25L6 -31" fill="none"/>
           </g>
         </defs>
-        <path d="M0 69h{slots * 130}v55H0z" fill="var(--asphalt)" />
-        <path d="M0 110h{slots * 130}" stroke="#ffebbb" stroke-width="3" stroke-dasharray="30 19" />
-        {#key $liveState.newBlockSeq}
-        <g class:advance={$liveState.newBlockSeq !== arrival}>
-        {#each trucks as t, i}
-          {@const height = 34 * Math.min(1, Math.max(0, t.ratio))}
-          <g transform="translate({(slots - i - 1) * 130 + 8} 0)">
-            <title>{t.summary}</title>
-            <text x="53" y="24" fill="var(--sign)">{t.position}</text>
-            <use href="#depot-rig" />
-            <rect class="load" x="7" y={76 - height} width="60" height={height} rx="2" fill={i ? '#efb76f' : '#ff9143'} />
-            <text x="37" y="64" fill="#1e2d40" class:small={t.ratio > 1}>{t.load}</text>
-          </g>
-        {/each}
+        <circle cx="1340" cy="65" r="55" fill="var(--sun)" opacity=".26" stroke="none"/>
+        <circle cx="1340" cy="65" r="34" fill="var(--sun)"/>
+        <g opacity=".78">
+          <use href="#cloud" x="90" y="36"/>
+          <use href="#cloud" transform="translate(340 66) scale(.72)"/>
+          <use href="#cloud" x="1218" y="53"/>
         </g>
-        {/key}
+        <path d="M0 185Q140 123 350 199T770 202T1130 182T1440 154V350H0Z" fill="var(--hill-far)" stroke="none"/>
+        <path d="M0 261Q138 276 298 224T725 252T1150 250T1440 223V350H0Z" fill="var(--hill-near)" stroke="none"/>
+        <use href="#pine" x="36" y="307"/>
+        <use href="#pine" x="246" y="287"/>
+        <use href="#pine" x="388" y="283"/>
+        <use href="#pine" x="1054" y="301"/>
+        <use href="#pine" x="1391" y="292"/>
+        <use href="#pine" transform="translate(1418 303) scale(.75)"/>
+        <path d="M236 84q10 -3 17 7q1 -11 13 -14M272 66q6 -2 11 5q2 -8 10 -9M1074 74q8 -3 16 5q1 -8 11 -11" fill="none"/>
       </svg>
-      <p>
-        {ROAD.note}
-        {#if trucks.some(t => t.ratio > 1)}{ROAD.backlogNote}{/if}
-        {#if hidden}<strong>{fillCopy(ROAD.more, { n: formatInt(hidden) })}</strong>{/if}
-      </p>
-    {:else}
-      <p>{$liveState.loaded || $liveState.status === 'offline' ? ROAD.empty : ROAD.loading}</p>
+      <div class="paving"></div>
+      <DepotCelebration />
+      <RoadSurprise kind="shades" />
+      <div class="station">
+        <svg viewBox="0 0 210 186" aria-hidden="true" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M17 75H191V184H17Z" fill="var(--paper-card)"/>
+          <path d="M17 87H191V98H17Z" fill="var(--road-edge)" stroke="none"/>
+          <path d="M5 82L104 22L203 82V89H5Z" fill="var(--teal)"/>
+          <path d="M20 77L104 26L188 77Z" fill="var(--hill-far)"/>
+          <path d="M4 79L104 18L204 79V85L104 27L4 85Z" fill="var(--teal)"/>
+          <circle cx="104" cy="44" r="27" fill="var(--sun)"/>
+          <circle cx="104" cy="44" r="22" fill="var(--paper-white)"/>
+          <path d="M104 26V29M86 44H89M119 44H122M104 59V62M104 32V44L115 38" fill="none"/>
+          <rect x="60" y="75" width="88" height="26" rx="3" fill="var(--paper-white)"/>
+          <text x="104" y="94">{ROAD.depot}</text>
+          <text x="162" y="28">{ROAD.clock}</text>
+          <path d="M91 184V142C91 99 176 99 176 142V184Z" fill="var(--ink-soft)"/>
+          <path d="M32 114H73V151H32Z" fill="var(--sky-top)"/>
+          <path d="M52 114V151M32 133H73"/>
+          {#each [[103,159],[132,159],[118,135],[174,159]] as [x,y]}
+            <path d="M{x} {y}h26v24h-26Z" fill="var(--tier-normal)"/>
+            <path d="M{x + 13} {y + 2}v8" stroke="var(--paper-white)" stroke-width="6"/>
+          {/each}
+          <path d="M10 184H205"/>
+        </svg>
+        <RoadSurprise kind="cat" />
+        {#if $state.mempool}
+          <span>{fillCopy(ROAD.waiting, { count: formatInt($state.mempool.count) })}</span>
+        {/if}
+      </div>
+      <div class="next">
+        <button type="button" aria-expanded={expanded} onclick={() => expanded = !expanded}>
+          <span>{floor != null ? fillCopy(ROAD.forecast, { rate: formatRate(floor) }) : ROAD.next}</span>
+          {@render rig(height == null ? ROAD.next : number(height + 1), true)}
+        </button>
+        {#if expanded}
+          <div class="summary">
+            {#if forecast}
+              <strong>{formatParcels(forecast.nTx)} · {fullness(forecast.blockVSize)}</strong>
+              {#if floor != null}<div>{fillCopy(ROAD.floor, { rate: formatRate(floor) })}</div>{/if}
+              {ROAD.note}
+            {:else}{ROAD.empty}{/if}
+          </div>
+        {/if}
+      </div>
+      <div class="main">
+        <h1>
+          {#if height != null}<a href={`#/truck/${height}`}>{title(height)}</a>
+          {:else}{loading ? ROAD.loading : ROAD.missing}{/if}
+        </h1>
+        <p>{subtitle}</p>
+        <div class="truck-scene truck-anim {motion}" class:gold={$goldPaint}>
+          {#if motion === 'leaving'}
+            <div class="exhaust" aria-hidden="true"><span></span><span></span><span></span></div>
+          {/if}
+          <TruckSVG parcels={stage.parcels} nTx={stage.block?.tx_count ?? 0} blockVSize={blockVSizeOf(stage.block)} {marketM}
+            {selectedTxid} {activeTier} {onselect} loading={stage.loading} interactive={motion !== 'leaving'} maxParcels={$isPhone ? 48 : 110}
+            ariaLabel={height == null ? ROAD.title : title(height)}/>
+          {#if motion === 'idle'}
+            <RoadSurprise kind="wave" />
+            <RoadSurprise kind="horn" />
+          {/if}
+        </div>
+      </div>
+      <div class="convoy">
+        <strong>{ROAD.convoy}</strong>
+        {#each [1, 2] as offset}
+          {#if height != null && height >= offset}
+            <a href={`#/truck/${height - offset}`} aria-label={title(height - offset)}>
+              {@render rig(number(height - offset))}
+            </a>
+          {/if}
+        {/each}
+      </div>
+    </div>
+  </div>
+  <div role="status">
+    {#if $goldUnlocked}
+      <div class="reward">
+        <strong>{ROAD.gold}</strong>
+        <button type="button" aria-pressed={$goldPaint} onclick={togglePaint}>{ROAD.paint}</button>
+      </div>
     {/if}
   </div>
-{/snippet}
-
-{#snippet heading()}
-  <strong>
-    {ROAD.title}
-    {#if $liveState.exampleMode} · {ROAD.example}
-    {:else if $liveState.status === 'offline'} · {ROAD.offline}{/if}
-  </strong>
-{/snippet}
-
-<section class="card road-card" aria-label={ROAD.title}>
-  <div class="bar">
-    {@render heading()}
-    <button type="button" class="btn secondary small" aria-haspopup="dialog" onclick={() => { dialog.showModal(); ambient = true; }}>
-      {ROAD.open}
-    </button>
-  </div>
-  {#if !ambient}{@render scene()}{/if}
+  {#if parcels.length && block && block.tx_count > 1}
+    <p class="prompt">{$isPhone ? ROAD.mobilePrompt : ROAD.prompt}</p>
+  {/if}
 </section>
 
-<dialog bind:this={dialog} aria-label={ROAD.title} onclose={() => ambient = false}>
-  <div class="bar">
-    {@render heading()}
-    <button type="button" class="btn secondary small" onclick={() => dialog.close()}>{ROAD.close}</button>
-  </div>
-  {#if ambient}
-    <div class="board">
-      <dl>
-        {#if $liveState.tip}
-          <div><dt>{ROAD.latest}</dt><dd>#{formatInt($liveState.tip.height)}</dd></div>
-        {/if}
-        {#if $liveState.mempool}
-          <div><dt>{ROAD.waiting}</dt><dd>{formatInt($liveState.mempool.count)}</dd></div>
-        {/if}
-        {#if $liveState.feesRecommended?.fastestFee}
-          <div><dt>{ROAD.nextFee}</dt><dd>{fillCopy(ROAD.feeRate, { rate: formatRate($liveState.feesRecommended.fastestFee) })}</dd></div>
-        {/if}
-      </dl>
-      {@render scene()}
-      {#if !$liveState.exampleMode && $liveState.lastUpdated}
-        <p>{fillCopy(ROAD.at, { time: clock.format($liveState.lastUpdated) })}</p>
-      {/if}
-    </div>
-  {/if}
-</dialog>
-
 <style>
-  .road-card {
-    margin: 0;
-    min-width: 0;
+  .highway { width:100%; min-width:0; text-align:center; color:var(--ink); }
+  .viewport {
+    overflow-x:auto; scroll-snap-type:x proximity; -webkit-overflow-scrolling:touch;
+    background:linear-gradient(var(--sky-top), var(--sky-mid) 58%, var(--hill-near) 78%);
   }
-  .bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
-    margin-bottom: 12px;
+  .world {
+    position:relative; isolation:isolate; margin:auto; padding:23px 0 31px;
+    min-width:1000px; max-width:1480px;
   }
-  .bar strong {
-    font-family: var(--font-head);
-    font-weight: 800;
-    font-size: 20px;
-    letter-spacing: -0.02em;
+  svg { display:block; width:100%; overflow:visible; }
+  text { text-anchor:middle; font:700 16px var(--font-mono); fill:var(--ink); stroke:none; }
+  .station text { font:800 17px var(--font-head); }
+  .sky { position:absolute; inset:0; height:calc(100% - 40px); z-index:-2; }
+  .paving {
+    position:absolute; bottom:0; width:100%; height:57px; z-index:-1;
+    background:var(--road); border-block:2px solid var(--road-edge);
   }
-  .scene {
-    min-width: 0;
-    --sky: #c5e3eb;
-    --edge: #ffefcc;
-    --asphalt: #637684;
-    --sign: #1e2d40;
+  .paving::after {
+    content:''; position:absolute; inset:auto 0 12px; height:3px;
+    background:repeating-linear-gradient(90deg,var(--road-edge) 0 27px,transparent 27px 49px);
   }
-  .sunset {
-    --sky: #db9b91;
-    --edge: #ffcf8f;
-    --asphalt: #695768;
+  .main { width:42%; min-width:340px; margin:auto; scroll-snap-align:center; }
+  h1 { margin:0; font:700 clamp(32px,3.3vw,50px)/1.1 var(--font-head); letter-spacing:-.035em; }
+  a { color:inherit; text-decoration:none; }
+  h1 a:hover { text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:5px; }
+  p { margin:6px auto 19px; font-size:clamp(14px,1.14vw,17px); line-height:1.35; color:var(--ink-soft); }
+  .station,.next,.convoy { position:absolute; bottom:33px; }
+  .station { left:2%; width:14%; bottom:48px; scroll-snap-align:start; }
+  .station span,.next span {
+    white-space:nowrap; font-size:clamp(12px,1vw,15px); font-weight:700;
+    border:1.5px solid var(--ink); background:var(--paper-card); border-radius:99px;
+    padding:4px 9px; box-shadow:0 2px 0 var(--rule); position:absolute; left:50%;
+    transform:translateX(-50%); bottom:100%;
   }
-  .night {
-    --sky: #12203e;
-    --edge: #566789;
-    --asphalt: #263349;
-    --sign: #fff4da;
+  .next { left:16.25%; width:11.7%; }
+  .next button { background:none; border:none; padding:0; width:100%; cursor:pointer; display:block; color:inherit; }
+  .summary {
+    position:absolute; bottom:calc(100% + 36px); left:50%; transform:translateX(-50%);
+    width:230px; font-size:14px; padding:10px; border:1.5px solid var(--ink);
+    border-radius:14px; background:var(--paper-card); box-shadow:0 2px 0 var(--rule);
   }
-  svg {
-    display: block;
-    width: 100%;
-    border-radius: 14px;
-    border: 1px solid var(--line);
-    background: linear-gradient(var(--sky), var(--edge) 56%);
+  .convoy { right:4%; width:23%; display:flex; align-items:end; justify-content:space-between; scroll-snap-align:end; }
+  .convoy strong { position:absolute; bottom:calc(100% + 23px); width:100%; font:600 clamp(17px,1.6vw,23px) var(--font-head); }
+  .convoy a { width:48%; }
+  .convoy a + a { width:42%; }
+  .convoy:has(a + a)::before {
+    content:''; position:absolute; left:-13%; right:26%; bottom:17%;
+    border-top:2px dashed var(--ink-soft); z-index:-1;
   }
-  text {
-    font-size: 16px;
-    font-weight: 800;
-    text-anchor: middle;
+  .prompt { margin:10px auto 0; font-size:14px; }
+  .truck-anim { position:relative; }
+  .gold { --orange: var(--tier-normal); --orange-light: var(--sun); }
+  .reward { display:flex; align-items:center; justify-content:center; gap:12px; margin-top:10px; }
+  .reward button {
+    background:var(--paper-card); color:var(--ink); border:2px solid var(--ink); border-radius:24px;
+    padding:6px 14px; min-height:44px; cursor:pointer; font-weight:700;
   }
-  .small { font-size: 13px; }
-  p {
-    color: var(--muted);
-    margin: .65rem 0 0;
-    font-size: .875rem;
+  .reward button[aria-pressed=true] { background:var(--sun); box-shadow:0 2px var(--ink); }
+  .exhaust { position:absolute; bottom:12%; left:1%; }
+  .exhaust span {
+    position:absolute; width:12px; height:12px; border:1px solid var(--ink-soft);
+    border-radius:50%; background:var(--paper-white);
   }
-  dialog {
-    position: fixed;
-    inset: 0;
-    margin: 0;
-    box-sizing: border-box;
-    border: 0;
-    width: 100%;
-    height: 100%;
-    max-width: none;
-    max-height: none;
-    padding: clamp(1rem, 4vw, 4rem);
-    background: var(--paper);
-    color: var(--ink);
+  @media (prefers-reduced-motion:no-preference) {
+    .leaving { animation:depart .65s ease-in both; }
+    .entering { animation:arrive .55s ease-out both; }
+    .exhaust span { animation:smoke .45s linear both; }
+    .exhaust span:nth-child(2) { animation-delay:.1s; }
+    .exhaust span:nth-child(3) { animation-delay:.2s; }
+    .convoy a,.next button { transition:transform .2s; }
+    .convoy a:hover,.next button:hover { transform:translate(3px,-3px); }
+    .loading-box { animation:load 3s ease-in-out infinite; }
   }
-  dialog::backdrop {
-    background: rgba(var(--rgb-ink), 0.55);
+  @keyframes depart { to { transform:translateX(55%); opacity:0; } }
+  @keyframes arrive { from { transform:translateX(-55%); opacity:0; } }
+  @keyframes smoke { to { transform:translate(-48px,-22px) scale(1.6); opacity:0; } }
+  @keyframes load {
+    0% { transform:translateX(-28px); opacity:0; }
+    30%,60% { opacity:1; }
+    85%,100% { transform:translateX(6px); opacity:0; }
   }
-  dialog[open] {
-    display: grid;
-    grid-template-rows: auto 1fr;
-    align-items: center;
+  @media (max-width:639px) {
+    .world { min-width:0; width:clamp(810px,220vw,1080px); }
+    .main p { width:min(100%,90vw); }
+    .prompt { font-size:13px; }
+    .next span { font-size:11px; padding-inline:5px; }
+    .station span { font-size:11px; }
+    .convoy strong { font-size:16px; }
   }
-  dialog p { font-size: 1rem; text-align: center; }
-  dialog .bar strong { font: 800 clamp(20px, 2vw, 32px) var(--font-head); }
-  .board { min-width: 0; }
-  dl {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 1.2rem;
-    margin: 0 0 clamp(24px, 6vh, 72px);
+  @media (min-width:1481px) {
+    .viewport { overflow:clip; }
+    .paving { width:100vw; left:calc(50% - 50vw); }
   }
-  dt { color: var(--muted); font-size: clamp(16px, 1.4vw, 24px); }
-  dd {
-    margin: 0;
-    font: 800 clamp(28px, 4.5vw, 80px) var(--font-head);
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -.035em;
-  }
-  dl div:nth-child(2) dd { color: var(--orange); }
-  @media (prefers-reduced-motion: no-preference) {
-    .load { transition: y .45s ease, height .45s ease; }
-    .advance { animation: arrival 1.4s ease-out; }
-  }
-  @keyframes arrival { from { transform: translateX(-130px); } }
 </style>

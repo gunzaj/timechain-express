@@ -1,12 +1,10 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { COPY, fillCopy } from '../lib/copy';
+  import { COPY, fillCopy, parcelPassCopy as c } from '../lib/copy';
   import type { Units } from '../lib/config';
   import { classifyTx, nerdSentenceLine, type BlockCtx, type Classification } from '../lib/classify';
   import { isNotFound } from '../lib/data';
   import {
-    amountParts,
-    feeValueText,
     formatAmount,
     formatBytes,
     formatFiat,
@@ -16,23 +14,19 @@
   } from '../lib/format';
   import { live } from '../lib/live';
   import { resolvePrice, type PriceContext } from '../lib/price';
-  import { defaultTimezone } from '../lib/router';
-  import { is2of2P2WSH, isReplaceable } from '../lib/script';
+  import { is2of2P2WSH, isReplaceable, scriptTypeOf } from '../lib/script';
   import { exampleMode, getSource, settings } from '../lib/store';
-  import { TYPES_BY_ID } from '../lib/typesTable';
   import type { AddressStats, RbfInfo, Tx, TxStatus } from '../lib/types';
   import {
-    estimateInclusion, focusedParcel, pinLimit, pins, setPinned, stampCount, storageFailed, tracking,
+    estimateInclusion, focusedParcel, stampCount, tracking,
   } from '../lib/tracking';
   import { trackingCopy as t } from '../lib/trackingCopy';
   import { isTokenKind, summaryToCtx } from '../lib/view';
 
   import BadgePills from '../components/BadgePills.svelte';
   import Learn from '../components/Learn.svelte';
-  import Icon from '../components/Icon.svelte';
-  import Sentence from '../components/Sentence.svelte';
-  import StampDots from '../components/StampDots.svelte';
-  import Sticker from '../components/Sticker.svelte';
+  import ParcelPass from '../components/ParcelPass.svelte';
+  import ParcelRoute from '../components/ParcelRoute.svelte';
   import TrackingAlerts from '../components/TrackingAlerts.svelte';
 
   export let txid: string;
@@ -59,7 +53,6 @@
   let loadKey = '';
   let loadSeq = 0;
   let reclassKey = '';
-  let txTz = defaultTimezone();
 
   // Inscription / note reveal state
   let showPicture = false;
@@ -238,24 +231,6 @@
     }
   }
 
-  let idCopied = false;
-  let copyTimer: ReturnType<typeof setTimeout> | null = null;
-
-  async function copyTxid() {
-    if (!tx) return;
-    try {
-      await navigator.clipboard.writeText(tx.txid);
-      idCopied = true;
-      if (copyTimer) clearTimeout(copyTimer);
-      copyTimer = setTimeout(() => {
-        idCopied = false;
-        copyTimer = null;
-      }, 2000);
-    } catch {
-      // Clipboard unavailable in restricted context
-    }
-  }
-
   function resetChecks() {
     lightningState = 'idle';
     lightningFound = false;
@@ -277,7 +252,6 @@
     loadSeq += 1;
     focusedParcel.set(null);
     if (imageUrl) URL.revokeObjectURL(imageUrl);
-    if (copyTimer) clearTimeout(copyTimer);
   });
 
   // -------------------------------------------------------------------------
@@ -288,35 +262,18 @@
   $: blockHeight = tx?.status?.block_height ?? null;
   $: blockHash = tx?.status?.block_hash ?? '';
   $: price = priceCtx?.price ?? null;
-  $: typeDef = classification ? TYPES_BY_ID[classification.kind] ?? TYPES_BY_ID.unknown : null;
-  $: typeName = typeDef?.name ?? COPY.types.unknown.name;
   $: nerdLine = classification && tx && nerd ? nerdSentenceLine(classification, tx) : '';
 
   $: liveTip = $liveState.tip?.height ?? null;
   $: effectiveTip = liveTip != null && (tipHeight == null || liveTip > tipHeight) ? liveTip : tipHeight;
   $: stamps = stampCount(tx?.status, effectiveTip);
-  $: stampStatus = !confirmed
-    ? COPY.parcel.stampsWaiting
-    : stamps >= 6
-      ? COPY.parcel.stampsDelivered
-      : COPY.parcel.stampsLoaded;
   $: leftForDelivery = Math.max(0, 6 - stamps);
 
-  $: loadedStepDone = confirmed;
   $: deliveredStepDone = confirmed && stamps >= 6;
-  $: pinned = $pins.includes(txid);
-  $: pinFull = !pinned && $pins.length >= pinLimit;
 
   $: details = classification?.details;
   $: estimate = details && !$exampleMode && !$tracking.offline && !reading?.error
     ? estimateInclusion(details.rate, $tracking.fees) : null;
-  $: amountText = details ? formatAmount(details.amountSent, units) : '';
-  $: amountEuroSub = details ? amountParts(details.amountSent, units, price).sub ?? '' : '';
-  $: feeText = details ? feeValueText(details.fee, price, units) : '';
-  $: changeKnown = classification ? classification.change.index != null : false;
-  $: changeText = details && changeKnown ? formatAmount(classification?.change.amount ?? 0, units) : '—';
-  $: changeConfWord = classification ? COPY.change.confidence[classification.change.confidence] : '';
-
   $: historicalLine =
     priceCtx?.historical && priceCtx.price != null
       ? fillCopy(COPY.parcel.historicalLine, { price: formatFiat(priceCtx.price), date: priceCtx.dateText })
@@ -491,14 +448,6 @@
 </script>
 
 <div class="parcel-page">
-  {#if tx && blockHeight != null}
-    <div class="parcel-top">
-      <a class="back-link" href={`#/truck/${blockHeight}`}>
-        <Icon name="chevronLeft" size={16} /> {fillCopy(COPY.parcel.backToTruck, { height: formatInt(blockHeight) })}
-      </a>
-    </div>
-  {/if}
-
   {#if loading}
     <div class="state-panel">
       <span class="spinner"></span>
@@ -522,35 +471,64 @@
       </div>
     </div>
   {:else}
-    <div class="parcel-top">
-      <h1 style="margin:0">{fillCopy(COPY.parcel.title, { id: shortId(tx.txid) })}</h1>
-      <div class="parcel-actions">
-        <button class="btn secondary small" type="button" on:click={copyTxid}>
-          <Icon name={idCopied ? 'check' : 'copy'} size={15} /> {idCopied ? COPY.common.copied : COPY.common.copyId}
-        </button>
-        {#if !$exampleMode}
-          <button class="btn secondary small" type="button" disabled={pinFull}
-            aria-pressed={pinned} on:click={() => setPinned(txid, !pinned)}>{pinned ? t.unpin : t.pin}</button>
-        {/if}
+    <section aria-labelledby="journey-title">
+      <div class="rail-title">
+        <h1 id="journey-title">{fillCopy(COPY.parcel.title, { id: shortId(tx.txid) })}</h1>
+        {#if deliveredStepDone}<strong>{COPY.parcel.stampsDelivered}</strong>{/if}
       </div>
-    </div>
-    {#if !$exampleMode}
-      <p class="hint pin-note">{t.privacy}</p>
-      {#if pinFull || $storageFailed}<p class="hint" role="status">{pinFull ? t.limit : t.storage}</p>{/if}
-    {/if}
+      <ol class="rail" aria-label={COPY.parcel.journeyTitle}>
+        {#each [0, 1, 2, 3, 4, 5, 6] as stop}
+          {@const current = Math.min(stamps, 6) === stop}
+          <li class="journey-step" class:current class:done={stop <= stamps && confirmed}
+            aria-current={current ? 'step' : undefined}>
+            {#if current}
+              <svg viewBox="0 0 48 30" aria-hidden="true" stroke="var(--ink)" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" fill="var(--orange)">
+                <path d="M2 22V3h27v19Z" fill="var(--tier-normal-soft)"/>
+                <path d="M29 22V7h8l7 9v6Z"/>
+                <path d="M33 10h3l4 5h-7Z" fill="var(--sky-top)"/>
+                <path d="M8 12h14m-4-4 4 4-4 4" fill="none"/>
+                <circle cx="11" cy="23" r="4" fill="var(--paper-white)"/>
+                <circle cx="37" cy="23" r="4" fill="var(--paper-white)"/>
+              </svg>
+            {/if}
+            <span class="ring"></span>
+            {#if stop === 0}
+              <span>{COPY.parcel.journeyDepot}</span>
+            {:else}
+              <span class="wide">{String(stop).padStart(2, '0')}{stop === 6 ? ` ${c.settled}` : ''}</span>
+              <span class="short">{stop}</span>
+            {/if}
+          </li>
+        {/each}
+      </ol>
+      <p class="journey-note" style="margin-top:8px">
+        {#if !confirmed}
+          {COPY.parcel.journeyWaiting}
+          {#if estimate}
+            {' '}{t.estimate[estimate]} {t.estimateNote}
+          {/if}
+        {:else if deliveredStepDone}
+          {COPY.parcel.journeyDeliveredText}
+        {:else}
+          {fillCopy(COPY.parcel.journeyLoadedText, { left: leftForDelivery })}
+        {/if}
+      </p>
+      {#if !$exampleMode && !deliveredStepDone}
+        <p class="hint" role="status">
+          {#if $tracking.offline}{t.offline}
+          {:else if reading?.error}{t[reading.error]}
+          {:else if !confirmed}{t.watching}{/if}
+        </p>
+        {#if !confirmed}<TrackingAlerts />{/if}
+      {/if}
+    </section>
 
-    <div class="parcel-top">
-      <span class="parcel-type">
-        <Sticker kind={classification.kind} size={22} title={typeName} />
-        <span class="parcel-type-name">{typeName}</span>
-      </span>
-      <span class="confidence-pill {classification.typeConf}">{COPY.parcel.confidence[classification.typeConf]}</span>
-    </div>
-
-    <section class="parcel-sentence-card" aria-label={typeName}>
-      <Sentence segments={classification.segments} big {nerd} {nerdLine} />
+    <ParcelPass {tx} {classification} {price} confirmations={stamps} expanded>
+      {#if historicalLine || noPriceLine}
+        <p class="price-note">{historicalLine || noPriceLine}</p>
+      {/if}
       {#if classification.badges.length > 0}
-        <div style="margin-top:14px"><BadgePills badges={classification.badges} /></div>
+        <BadgePills badges={classification.badges} />
       {/if}
       {#if isTokenKind(classification.kind)}
         <p class="parcel-fixed-line">{COPY.parcel.tokenPrivacyLine}</p>
@@ -577,98 +555,9 @@
           {/if}
         </div>
       {/if}
-    </section>
+    </ParcelPass>
 
-    {#if historicalLine}
-      <p class="price-note">{historicalLine}</p>
-    {:else if noPriceLine}
-      <p class="price-note">{noPriceLine}</p>
-    {/if}
-
-    <div class="tile-grid">
-      <div class="tile tile-amount">
-        <span class="tile-label">{COPY.parcel.tilesAmount}</span>
-        <span class="tile-value">{amountText}</span>
-        {#if amountEuroSub}<span class="tile-sub">{amountEuroSub}</span>{/if}
-        <span class="tile-sub">{COPY.parcel.tileAmountSub}</span>
-      </div>
-      <div class="tile tile-fee">
-        <span class="tile-label">{COPY.parcel.tilesFee}</span>
-        <span class="tile-value">{feeText}</span>
-        <span class="tile-sub">
-          {fillCopy(COPY.parcel.tileFeeSub, { sats: formatInt(details.fee), rate: formatRate(details.rate) })}
-        </span>
-      </div>
-      <div class="tile tile-recipients">
-        <span class="tile-label">{COPY.parcel.tilesRecipients}</span>
-        <span class="tile-value">{fillCopy(COPY.parcel.tileRecipientsCount, { count: formatInt(details.recipients) })}</span>
-        <span class="tile-sub">{COPY.parcel.tileRecipientsSub}</span>
-        {#if details.customRecipient}<span class="tile-sub">{COPY.parcel.tileRecipientsCustom}</span>{/if}
-      </div>
-      <div class="tile tile-change">
-        <span class="tile-label">{COPY.parcel.tilesChange}</span>
-        <span class="tile-value">{changeText}</span>
-        <span class="tile-sub">
-          {classification.change.confidence === 'none'
-            ? COPY.parcel.tileChangeNone
-            : fillCopy(COPY.parcel.tileChangeSub, { confidence: changeConfWord })}
-        </span>
-      </div>
-    </div>
-
-    <Learn {tx} target={$tracking.offline || reading?.error ? null : $tracking.fees?.halfHourFee ?? null} />
-
-    <section class="stamp-box" class:delivered={stamps >= 6} aria-labelledby="stamps-title">
-      <div class="stamp-box-left">
-        <h3 id="stamps-title">{COPY.parcel.stampsTitle}</h3>
-        <p class="hint">{COPY.parcel.stampsExplainer}</p>
-      </div>
-      <div class="stamp-box-right" aria-live="polite">
-        <StampDots {stamps} />
-        <strong class="stamp-status">{stampStatus}</strong>
-      </div>
-    </section>
-
-    <section aria-labelledby="journey-title">
-      <div class="card-head" style="margin-bottom:8px">
-        <h2 id="journey-title" style="font-size:19px">{COPY.parcel.journeyTitle}</h2>
-      </div>
-      <div class="journey">
-        <div class="journey-step" class:done={confirmed} class:current={!confirmed}>
-          <span class="journey-dot">{confirmed ? '✓' : '1'}</span>
-          <span class="journey-name">{COPY.parcel.journeyDepot}</span>
-        </div>
-        <div class="journey-step" class:done={loadedStepDone} class:current={loadedStepDone && !deliveredStepDone}>
-          <span class="journey-dot">{loadedStepDone ? '✓' : '2'}</span>
-          <span class="journey-name">{COPY.parcel.journeyLoaded}</span>
-        </div>
-        <div class="journey-step" class:done={deliveredStepDone}>
-          <span class="journey-dot">{deliveredStepDone ? '✓' : '3'}</span>
-          <span class="journey-name">{COPY.parcel.journeyDelivered}</span>
-        </div>
-      </div>
-      <p class="journey-note" style="margin-top:8px">
-        {#if !confirmed}
-          {COPY.parcel.journeyWaiting}
-          {#if estimate}
-            {' '}{t.estimate[estimate]} {t.estimateNote}
-          {/if}
-        {:else if deliveredStepDone}
-          {COPY.parcel.journeyDeliveredText}
-        {:else}
-          {fillCopy(COPY.parcel.journeyLoadedText, { left: leftForDelivery })}
-        {/if}
-      </p>
-      {#if !$exampleMode && !deliveredStepDone}
-        <p class="hint" role="status">
-          {#if $tracking.offline}{t.offline}
-          {:else if reading?.error}{t[reading.error]}
-          {:else if !confirmed}{t.watching}{/if}
-        </p>
-        {#if !confirmed}<TrackingAlerts />{/if}
-      {/if}
-    </section>
-
+    <ParcelRoute {tx} {classification} {units} />
     {#if !confirmed && (rbfLocal || rbfReplaces.length > 0 || rbfReplacements.length > 0)}
       <div class="rbf-note">
         {#if rbfLocal}<p>{COPY.parcel.rbfNote}</p>{/if}
@@ -691,6 +580,8 @@
       <p>{COPY.parcel.changeReasons[classification.change.confidence]}</p>
       <p class="hint">{COPY.parcel.changeAlwaysGuess}</p>
     </section>
+
+    <Learn {tx} target={$tracking.offline || reading?.error ? null : $tracking.fees?.halfHourFee ?? null} />
 
     {#if details.inscription && explanation}
       <section class="detail-panel" aria-labelledby="inscription-title">
@@ -836,9 +727,10 @@
       </section>
     {/if}
 
-    {#if nerd}
-      <section class="nerd-box" aria-labelledby="nerd-title">
-        <h3 id="nerd-title">{COPY.parcel.nerdTitle}</h3>
+    {#key tx.txid}
+      <details class="nerd-box" open={nerd}>
+        <summary>{COPY.parcel.nerdTitle}</summary>
+        {#if nerdLine}<p class="nerd-line">{nerdLine}</p>{/if}
         <p class="nerd-line" style="margin-top:0">{nerdSentence}</p>
         <h4>{COPY.parcel.nerdIds}</h4>
         <p class="nerd-txid">{COPY.parcel.nerdTxid}: {tx.txid}</p>
@@ -883,7 +775,9 @@
               {:else}
                 {COPY.parcel.customOutput}
               {/if}
-              · {vin.prevout ? formatAmount(vin.prevout.value, units) : COPY.parcel.unknownValue}
+              {#if vin.prevout}
+                · {scriptTypeOf(vin.prevout)} · {formatAmount(vin.prevout.value, units)}
+              {/if}
             </li>
           {/each}
         </ul>
@@ -898,15 +792,71 @@
               {:else}
                 {COPY.parcel.customOutput}
               {/if}
-              · {formatAmount(out.value, units)}
+              · {scriptTypeOf(out)} · {formatAmount(out.value, units)}
             </li>
           {/each}
         </ul>
-      </section>
-    {/if}
+      </details>
+    {/key}
   {/if}
 </div>
 
 <style>
-  .pin-note { margin: 0; }
+  .parcel-page { display: flex; flex-direction: column; gap: 22px; max-width: 1100px; margin: 0 auto; }
+  .price-note { background: none; border: 0; padding: 0; box-shadow: none; }
+  .rail-title { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+  h1 { margin: 0; font-size: clamp(21px, 3vw, 34px); overflow-wrap: anywhere; }
+  .rail-title strong {
+    border-radius: 20px;
+    padding: 4px 12px;
+    background: var(--stamp-green);
+    color: var(--paper-white);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+  }
+  .rail { display: grid; grid-template-columns: repeat(7, 1fr); list-style: none; margin: 0; padding: 42px 0 8px; }
+  .rail .journey-step {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    align-items: center;
+    min-width: 0;
+    padding: 0;
+    background: none;
+    border: none;
+    box-shadow: none;
+    color: var(--ink-soft);
+    font: 700 clamp(11px, 1.5vw, 14px) var(--font-mono);
+    text-transform: uppercase;
+  }
+  .rail li + li::before {
+    content: '';
+    position: absolute;
+    width: calc(100% - 18px);
+    right: calc(50% + 9px);
+    top: 8px;
+    border-top: 2px dashed var(--rule-strong);
+  }
+  .rail li.done::before { border-top: 2px solid var(--stamp-green); }
+  .rail svg { position: absolute; bottom: calc(100% + 2px); width: min(48px, 100%); }
+  .ring {
+    width: 18px;
+    height: 18px;
+    background: var(--paper-card);
+    border: 2px solid var(--ink-muted);
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 2px var(--paper-card);
+  }
+  .done .ring { background: var(--stamp-green); border-color: var(--stamp-green); }
+  .current .ring { outline: 2px solid var(--orange); outline-offset: 2px; }
+  .short { display: none; }
+  .journey-note { text-align: center; }
+  .nerd-box { border-block: 1px solid var(--rule-strong); background: transparent; overflow-wrap: anywhere; }
+  summary { font: 700 21px var(--font-head); cursor: pointer; }
+  @media (width < 640px) {
+    .wide { display: none; }
+    .short { display: inline; }
+  }
 </style>

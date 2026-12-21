@@ -1,9 +1,6 @@
-// Phone layout test (spec section 6B and section 14 item 19).
-// Checks widths 360, 390 and 430 px across all screens:
-//   no sideways scroll, bottom tab bar with 5 tabs >= 48 px, vertical truck
-//   <= 340 px wide, 5 biggest-parcel rows >= 56 px, hidden price chip, visible
-//   tagline, 2x2 parcel tiles, one-column gallery, 40 px buttons, settings
-//   sheet, and layout switching on resize without a reload.
+// Storybook phone layouts: only the highway and tab strip should need
+// horizontal scrolling. Exercise the shared header and route-specific layouts
+// at each phone width, then resize through tablet and desktop without reloading.
 import { installFixtureRoutes, loadFixtureData } from './_mock';
 import { launchBrowser, startPreview } from './_preview';
 
@@ -40,10 +37,11 @@ async function main(): Promise<void> {
   const browser = await launchBrowser();
   const widths = [360, 390, 430];
   const routes: Array<{ name: string; hash: string; ready: string }> = [
-    { name: 'Depot', hash: '#/', ready: '.truck-scene.vertical svg' },
+    { name: 'Depot', hash: '#/', ready: '.truck-svg .parcel-rect' },
     { name: 'Convoy', hash: '#/convoy', ready: '.convoy-row .truck-card' },
     { name: 'Truck', hash: `#/truck/${mainHeight}`, ready: '.parcel-row' },
     { name: 'Parcel', hash: `#/tx/${sampleTxid}`, ready: '.tile-grid .tile' },
+    { name: 'Addresses', hash: '#/address', ready: '#address-search' },
     { name: 'Address', hash: '#/address/bc1q77sdvedqmzyx4hhe764lt4u82nckkx27tlez5u', ready: '.holdings-hero' },
     { name: 'Find', hash: '#/find', ready: '.find-form' },
     { name: 'Types', hash: '#/types', ready: '.type-grid .type-card' },
@@ -75,33 +73,24 @@ async function main(): Promise<void> {
             location.hash = h;
           }, route.hash);
         }
+        await page.waitForSelector(route.ready, { timeout: 15_000 });
         if (route.name === 'Depot') {
-          await page.waitForFunction(
-            () => document.querySelectorAll('.biggest-row').length === 5 && !!document.querySelector('.truck-scene.vertical svg'),
-            undefined,
-            { timeout: 15_000 },
-          );
+          await page.waitForSelector('main input[type="range"]');
+          await page.getByRole('link', { name: /Inspect full parcel/ }).waitFor();
         } else if (route.name === 'Types') {
-          await page.waitForSelector(route.ready, { timeout: 15_000 });
           await page.waitForFunction(() => document.querySelectorAll('.type-example .sentence').length >= 10, undefined, {
             timeout: 10_000,
           });
         } else if (route.name === 'Parcel') {
-          await page.waitForSelector(route.ready, { timeout: 15_000 });
           await page.waitForFunction(() => document.querySelectorAll('.tile-grid .tile').length === 4, undefined, {
             timeout: 10_000,
           });
         } else if (route.name === 'Truck') {
-          await page.waitForSelector(route.ready, { timeout: 15_000 });
-          await page.waitForSelector('.truck-scene.vertical svg', { timeout: 10_000 });
+          await page.waitForSelector('.truck-svg .parcel-rect', { timeout: 10_000 });
         } else if (route.name === 'Story') {
           await page.waitForFunction(() => document.querySelectorAll('.story-card').length === 10, undefined, {
             timeout: 10_000,
           });
-        } else if (route.name === 'Convoy') {
-          await page.waitForSelector(route.ready, { timeout: 15_000 });
-        } else {
-          await page.waitForSelector(route.ready, { timeout: 10_000 });
         }
         await page.waitForTimeout(180);
 
@@ -121,7 +110,6 @@ async function main(): Promise<void> {
             if (!visible(el)) continue;
             const r = el.getBoundingClientRect();
             if (r.right > vw + 1.5) {
-              const cs = getComputedStyle(el);
               // Ignore content inside an intentional horizontal scroller.
               let p: Element | null = el.parentElement;
               let inScroller = false;
@@ -138,19 +126,17 @@ async function main(): Promise<void> {
               }
             }
           }
-          const tabs = Array.from(document.querySelectorAll('.bottom-tabs .tab')).map((el) => ({
+          const nav = document.querySelector('header nav.desktop-nav')!;
+          const tabs = Array.from(nav.querySelectorAll('a')).map((el) => ({
             text: (el.textContent ?? '').trim(),
+            href: el.getAttribute('href'),
             rect: rect(el),
             visible: visible(el),
           }));
-          const tabBar = document.querySelector('.bottom-tabs');
-          const tabBarRect = tabBar ? rect(tabBar) : null;
-          const tabBarFixed = tabBar ? getComputedStyle(tabBar).position === 'fixed' : false;
-          const tagline = document.querySelector('.brand-tagline');
-          const taglineRect = tagline ? rect(tagline) : null;
-          const taglineText = (tagline?.textContent ?? '').trim();
-          const priceChip = document.querySelector('.price-chip');
-          const priceChipVisible = priceChip ? visible(priceChip) : false;
+          const header = ['.brand', '.price-chip', '.icon-btn', '#site-search', 'nav.desktop-nav'].map((selector) => {
+            const el = document.querySelector(`header ${selector}`)!;
+            return { selector, ...rect(el), visible: visible(el), text: (el.textContent ?? '').trim() };
+          });
           const buttons = Array.from(document.querySelectorAll('button, .btn')).filter(visible);
           const shortButtons = buttons
             .map((el) => ({
@@ -164,15 +150,9 @@ async function main(): Promise<void> {
             scrollWidth,
             offenders,
             tabs,
-            tabBarRect,
-            tabBarFixed,
-            taglineRect,
-            taglineText,
-            priceChipVisible,
+            header,
+            navOverflow: getComputedStyle(nav).overflowX,
             shortButtons,
-            headlineFont: document.querySelector('.depot-hero h1')
-              ? getComputedStyle(document.querySelector('.depot-hero h1')!).fontSize
-              : null,
           };
         });
 
@@ -183,29 +163,26 @@ async function main(): Promise<void> {
           `scrollWidth=${info.scrollWidth} vw=${width} offenders=${JSON.stringify(info.offenders.slice(0, 3))}`,
         );
 
-        // 2. Bottom tab bar.
-        const tabOk =
-          info.tabs.length === 5 &&
-          info.tabs.every((t) => t.visible && t.rect.height >= 48 - 0.5) &&
-          !!info.tabBarRect &&
-          info.tabBarFixed &&
-          info.tabBarRect.bottom <= 844 + 1 &&
-          info.tabBarRect.top >= 0;
+        // 2. The five links may extend past the header, but must remain reachable.
+        const destinations = [/^#\/$/, /^#\/tx\/[0-9a-f]{64}$/, /^#\/(address|wallet)(\/|$)/, /^#\/find/, /^#\/story$/];
+        const labels = ['Depot', 'Parcel', 'Addresses & XPUBs', 'Time Machine', 'Milestones'];
         check(
-          `${width} ${route.name}: bottom tab bar has 5 tabs, each >= 48 px`,
-          tabOk,
-          JSON.stringify({ tabs: info.tabs.map((t) => [t.text, Math.round(t.rect.height)]), fixed: info.tabBarFixed, bar: info.tabBarRect }),
+          `${width} ${route.name}: scrollable header has five labeled destinations`,
+          info.tabs.length === 5 && ['auto', 'scroll'].includes(info.navOverflow) &&
+          info.tabs.every((t, i) => t.visible && t.rect.height >= 39.5 && t.text === labels[i] &&
+            destinations[i].test(t.href ?? '') && Math.abs(t.rect.top - info.tabs[0].rect.top) <= 1),
+          JSON.stringify(info.tabs),
         );
 
-        // 3. Tagline always visible; price chip hidden on phones.
-        const taglineOk =
-          info.taglineText === 'Bitcoin blocks, explained as delivery trucks' &&
-          !!info.taglineRect &&
-          info.taglineRect.width > 0 &&
-          info.taglineRect.height > 0 &&
-          info.taglineRect.right <= width + 1;
-        check(`${width} ${route.name}: tagline visible`, taglineOk, `${info.taglineText} ${JSON.stringify(info.taglineRect)}`);
-        check(`${width} ${route.name}: price chip hidden`, !info.priceChipVisible);
+        // 3. Both rows fit the viewport, including the price and universal search.
+        const [brand, price, gear, search, nav] = info.header;
+        check(`${width} ${route.name}: brand, price and Settings above search and tabs`,
+          info.header.every((el) => el.visible && el.left >= -1 && el.right <= width + 1) &&
+          brand.text.includes('Timechain Express') && price.text.includes('$100,000') &&
+          brand.right <= price.left + 1 && price.right <= gear.left + 1 &&
+          Math.max(brand.bottom, price.bottom, gear.bottom) <= Math.min(search.top, nav.top) + 1 &&
+          search.right <= nav.left + 1 && search.bottom > nav.top && nav.bottom > search.top,
+          JSON.stringify(info.header));
 
         // 4. Buttons are at least 40 px tall.
         check(
@@ -216,85 +193,47 @@ async function main(): Promise<void> {
 
         if (route.name === 'Depot') {
           const depot = await page.evaluate(() => {
-            const r = (sel: string): Rect | null => {
-              const el = document.querySelector(sel);
-              if (!el) return null;
-              const b = el.getBoundingClientRect();
-              return { top: b.top, left: b.left, right: b.right, bottom: b.bottom, width: b.width, height: b.height };
-            };
-            const rows = Array.from(document.querySelectorAll('.biggest-row')).map((el) => {
-              const b = el.getBoundingClientRect();
-              return { height: b.height, top: b.top, text: (el.textContent ?? '').trim().slice(0, 80) };
+            const truck = document.querySelector('.truck-svg')!;
+            const svg = truck.getBoundingClientRect();
+            const headline = document.querySelector('main h1')!;
+            const pass = document.querySelector('.parcel-pass')!.getBoundingClientRect();
+            const meter = document.querySelector('[aria-labelledby="meter-title"]')!.getBoundingClientRect();
+            const boxes = Array.from(truck.querySelectorAll('.parcel-link'), (link) => {
+              const r = link.querySelector('rect')!.getBoundingClientRect();
+              return { href: link.getAttribute('href'), area: r.width * r.height };
             });
-            const vertical = document.querySelector('.truck-scene.vertical');
-            const svg = vertical?.querySelector('svg') ?? null;
-            const svgRect = svg ? r('.truck-scene.vertical svg') : null;
-            const sceneRect = vertical ? (() => {
-              const b = vertical.getBoundingClientRect();
-              return { top: b.top, left: b.left, right: b.right, bottom: b.bottom, width: b.width, height: b.height };
-            })() : null;
-            const orderSel = [
-              '.depot-hero',
-              '.depot-stage',
-              '.biggest-section',
-              '.legend-card',
-              '.queue-section',
-              '.price-section',
-              '.halving-section',
-              '.latest-section',
-            ];
-            const order = orderSel.map((sel) => ({ sel, top: document.querySelector(sel) ? document.querySelector(sel)!.getBoundingClientRect().top : -1 }));
-            const biggestVisible = document.querySelector('.biggest-section')
-              ? getComputedStyle(document.querySelector('.biggest-section')!).display !== 'none'
-              : false;
-            return { rows, vertical: !!vertical, svgRect, sceneRect, order, biggestVisible };
+            const road = document.querySelector('.highway .viewport')!;
+            return {
+              width: svg.width, height: svg.height, center: (svg.left + svg.right) / 2,
+              scrollable: getComputedStyle(road).overflowX === 'auto' &&
+                road.scrollLeft > 0 && road.scrollLeft + road.clientWidth < road.scrollWidth &&
+                // Chromium may omit the initial strictness value, proximity.
+                ['x', 'x proximity'].includes(getComputedStyle(road).scrollSnapType),
+              aboveFold: svg.top >= 0 && svg.bottom < innerHeight,
+              ordered: headline.getBoundingClientRect().bottom <= svg.top + 1 && svg.bottom <= pass.top && pass.bottom <= meter.top + 1,
+              headline: headline.textContent, font: getComputedStyle(headline).fontFamily,
+              boxes, bundle: truck.querySelector('.hatch-pile')?.textContent,
+              selected: truck.querySelector('.parcel-link[aria-current="true"]')?.getAttribute('href'),
+              inspect: document.querySelector('.parcel-pass .actions a')?.getAttribute('href'),
+            };
           });
-          check(
-            `${width} Depot: vertical truck, at most 340 px wide, cab at top`,
-            depot.vertical &&
-              !!depot.svgRect &&
-              depot.svgRect.width > 100 &&
-              depot.svgRect.width <= 340 + 0.5 &&
-              depot.svgRect.height / depot.svgRect.width > 1.6 &&
-              depot.svgRect.height / depot.svgRect.width < 1.95,
-            JSON.stringify(depot.svgRect),
-          );
-          check(
-            `${width} Depot: vertical truck is inside a 360x640 viewBox scene, centered`,
-            !!depot.sceneRect &&
-              Math.abs(depot.sceneRect.left - (width - depot.sceneRect.right)) < 8 &&
-              depot.sceneRect.width <= 340 + 1,
-            JSON.stringify(depot.sceneRect),
-          );
-          check(
-            `${width} Depot: biggest list has 5 rows, each >= 56 px`,
-            depot.rows.length === 5 && depot.rows.every((row) => row.height >= 56 - 0.5),
-            JSON.stringify(depot.rows.map((r) => Math.round(r.height))),
-          );
-          check(
-            `${width} Depot: biggest rows name share, fee and Open`,
-            depot.rows.every((r) => /%/.test(r.text) && /Open/.test(r.text)),
-            depot.rows[0]?.text ?? '',
-          );
-          const orderTops = depot.order.map((o) => o.top);
-          const ordered =
-            depot.biggestVisible &&
-            orderTops.every((t) => t >= 0) &&
-            orderTops.every((t, idx) => idx === 0 || t >= orderTops[idx - 1] - 1);
-          check(
-            `${width} Depot: phone order headline, truck, biggest, legend, queue, price, halving, latest`,
-            ordered,
-            depot.order.map((o) => `${o.sel}@${Math.round(o.top)}`).join(' '),
-          );
-          check(
-            `${width} Depot: stage starts above the fold`,
-            !!depot.sceneRect && depot.sceneRect.top >= 0 && depot.sceneRect.top < 844,
-            `top=${depot.sceneRect ? Math.round(depot.sceneRect.top) : 'none'}`,
-          );
-          check(`${width} Depot: headline is 25 px`, info.headlineFont === '25px', String(info.headlineFont));
+          check(`${width} Depot: horizontal truck at least 340 px wide, centered with room to swipe both ways`,
+            depot.width >= 339.5 && depot.width > depot.height && Math.abs(depot.center - width / 2) < 8 &&
+            depot.scrollable && depot.aboveFold, JSON.stringify(depot));
+          check(`${width} Depot: serif tip headline above truck, then parcel pass and Fee-O-Meter`,
+            depot.ordered && depot.font.includes('Fraunces') && !!depot.headline?.includes(mainHeight.toLocaleString('en-US')),
+            `${depot.font} ${depot.headline}`);
+          check(`${width} Depot: real, differently sized parcels and a counted remainder within the mobile cap`,
+            depot.boxes.length > 6 && depot.boxes.length + 1 <= 48 &&
+            depot.boxes.every((b) => b.area > 0 && mainTxs.some((tx) => b.href === `#/tx/${tx.txid}`)) &&
+            new Set(depot.boxes.map((b) => Math.round(b.area))).size > 2 &&
+            !!depot.bundle?.includes((mainBlock.tx_count - depot.boxes.length).toLocaleString('en-US')),
+            `${depot.boxes.length} boxes, ${depot.bundle}`);
+          check(`${width} Depot: featured parcel opens its own transaction`,
+            !!depot.selected && depot.selected === depot.inspect, `${depot.selected} ${depot.inspect}`);
 
           // Settings sheet on phone: full width and stacked rows.
-          await page.locator('.icon-btn').click();
+          await page.locator('header .icon-btn').click();
           await page.waitForSelector('.settings-panel', { timeout: 3000 });
           const sheet = await page.evaluate(() => {
             const panel = document.querySelector('.settings-panel')!;
@@ -324,31 +263,44 @@ async function main(): Promise<void> {
           );
           await page.locator('.settings-close').click();
           await page.waitForSelector('.settings-panel', { state: 'detached', timeout: 3000 });
+
+          const searchBox = page.locator('#site-search');
+          await searchBox.focus();
+          const samples = await page.locator('header .jumps a').evaluateAll((links) => links.map((link) => {
+            const r = link.getBoundingClientRect();
+            return { href: link.getAttribute('href'), fits: r.width > 0 && r.left >= 0 && r.right <= innerWidth };
+          }));
+          check(`${width} Depot: search reveals four usable sample links`,
+            samples.length === 4 && samples.every((sample) => sample.fits) &&
+            samples[0].href === `#/truck/${mainHeight}` && samples[1].href === '#/truck/57043' &&
+            !!samples[2].href?.startsWith('#/tx/') && !!samples[3].href?.startsWith('#/wallet/'),
+            JSON.stringify(samples));
+          await searchBox.press('Escape');
+          await searchBox.blur();
         }
 
         if (route.name === 'Truck') {
           const truck = await page.evaluate(() => {
-            const svg = document.querySelector('.truck-scene.vertical svg');
+            const svg = document.querySelector('.truck-svg');
             if (!svg) return null;
             const r = svg.getBoundingClientRect();
             const rows = Array.from(document.querySelectorAll('.parcel-row')).map((el) => el.getBoundingClientRect().height);
-            const tokens = document.querySelectorAll('.token-collapsed').length;
-            return { width: r.width, ratio: r.height / r.width, rows, tokens };
+            const parcels = svg.querySelectorAll('.parcel-rect, .hatch-pile').length;
+            return { width: r.width, ratio: r.width / r.height, rows, parcels };
           });
           check(
-            `${width} Truck: vertical truck <= 340 px wide with real parcels and >= 56 px rows`,
+            `${width} Truck: horizontal truck with real parcels and >= 56 px rows`,
             !!truck &&
-              truck.width > 100 &&
-              truck.width <= 340 + 0.5 &&
-              truck.ratio > 1.6 &&
-              truck.ratio < 1.95 &&
+              truck.width >= 339.5 &&
+              Math.abs(truck.ratio - 560 / 236) < 0.01 &&
+              truck.parcels > 6 && truck.parcels <= 48 &&
               truck.rows.length > 0 &&
               truck.rows.every((h) => h >= 56 - 0.5),
             JSON.stringify(truck),
           );
         }
 
-        if (route.name === 'Parcel') {
+        if (route.name === 'Parcel' || route.name === 'Depot') {
           const tiles = await page.evaluate(() => {
             const grid = document.querySelector('.tile-grid')!.getBoundingClientRect();
             const list = Array.from(document.querySelectorAll('.tile-grid .tile')).map((el) => {
@@ -368,7 +320,42 @@ async function main(): Promise<void> {
             t[0].left < t[1].left &&
             t[2].left < t[3].left &&
             Math.abs(t[0].width - t[1].width) <= 2;
-          check(`${width} Parcel: four tiles in a 2 by 2 grid`, twoByTwo, JSON.stringify({ cols: tiles.cols, t: t.map((x) => [Math.round(x.left), Math.round(x.top), Math.round(x.width)]) }));
+          check(`${width} ${route.name}: four tiles in a 2 by 2 grid`, twoByTwo, JSON.stringify({ cols: tiles.cols, t: t.map((x) => [Math.round(x.left), Math.round(x.top), Math.round(x.width)]) }));
+          check(`${width} ${route.name}: horizontal tear line below the specs`,
+            await page.locator('.parcel-pass .stub').evaluate((el, bottom) =>
+              getComputedStyle(el).borderTopStyle === 'dashed' && el.getBoundingClientRect().top >= bottom - 1, t[3].bottom));
+        }
+
+        if (route.name === 'Parcel') {
+          const stops = await page.locator('.rail li').evaluateAll((items) => items.map((item) => {
+            const r = item.getBoundingClientRect();
+            return {
+              text: (item as HTMLElement).innerText.trim(), left: r.left, right: r.right, top: r.top,
+              current: item.getAttribute('aria-current') === 'step' && !!item.querySelector('svg'),
+            };
+          }));
+          check(`${width} Parcel: Depot plus six stops fit in one row with the truck at one confirmation`,
+            stops.length === 7 && stops.every((s, i) =>
+              s.text.toLowerCase() === (i === 0 ? 'depot' : String(i)) && s.current === (i === 1) &&
+              s.left >= 0 && s.right <= width && Math.abs(s.top - stops[0].top) < 1 &&
+              (i === 0 || s.left >= stops[i - 1].right - 1)), JSON.stringify(stops));
+        }
+
+        if (route.name === 'Depot') {
+          await page.getByRole('button', { name: 'List view', exact: true }).click();
+          const biggest = await page.locator('main tbody tr').evaluateAll((rows) => rows.slice(0, 5).map((row) => ({
+            id: row.querySelector('button')?.title,
+            size: Number(row.children[1].textContent?.replace(/,/g, '')),
+            fee: Number(row.children[2].textContent?.replace(/,/g, '')),
+            height: row.getBoundingClientRect().height,
+          })));
+          const expected = [...mainTxs].sort((a, b) => Math.ceil(b.weight / 4) - Math.ceil(a.weight / 4));
+          check(`${width} Depot: list shows the five largest real parcels with their sizes and fees`,
+            biggest.length === 5 && biggest.every((row, i) => row.id === expected[i].txid &&
+              row.size === Math.ceil(expected[i].weight / 4) && row.fee === expected[i].fee && row.height >= 39.5),
+            JSON.stringify(biggest));
+          check(`${width} Depot: parcel table does not widen the page`,
+            await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
         }
 
         if (route.name === 'Types') {
@@ -392,14 +379,18 @@ async function main(): Promise<void> {
 
         if (route.name === 'Story') {
           const story = await page.evaluate(() => {
-            const cards = Array.from(document.querySelectorAll('.story-card, .coming-up')).map((el) => {
+            const cards = Array.from(document.querySelectorAll('.gantry, .story-card')).map((el) => {
               const r = el.getBoundingClientRect();
               return { left: r.left, top: r.top, bottom: r.bottom };
             });
-            return { count: document.querySelectorAll('.story-card').length, cards };
+            const links = document.querySelectorAll('.story-card .post a[href^="#/truck/"]').length;
+            const halving = document.querySelector('.gantry h2')?.textContent;
+            return { links, cards, halving };
           });
           const stacked = story.cards.every((c, idx) => idx === 0 || c.top >= story.cards[idx - 1].bottom - 1);
-          check(`${width} Story: 10 story cards and coming-up card stack in one column`, story.count === 10 && stacked, `count=${story.count}`);
+          check(`${width} Story: halving gantry and 10 linked signposts stack in one column`,
+            story.links === 10 && story.cards.length === 11 && !!story.halving?.includes('1,050,000') && stacked,
+            JSON.stringify(story));
         }
 
         if (i === routes.length - 1) {
@@ -416,42 +407,34 @@ async function main(): Promise<void> {
         }
       }
 
-      // Layout switching without reload, and price chip breakpoint, once at 390 px.
+      // Resize one mounted Depot through the stub, workspace and spec breakpoints.
       if (width === 390) {
-        await page.evaluate(() => {
-          location.hash = '#/';
-        });
-        await page.waitForFunction(
-          () => document.querySelectorAll('.biggest-row').length === 5 && !!document.querySelector('.truck-scene.vertical svg'),
-          undefined,
-          { timeout: 10_000 },
-        );
-        await page.setViewportSize({ width: 1280, height: 900 });
-        await page.waitForFunction(() => !document.querySelector('.truck-scene.vertical') && !!document.querySelector('.desktop-nav'), undefined, { timeout: 3000 });
-        await page.waitForTimeout(150);
-        const desktop1280 = await page.evaluate(() => {
-          const chip = document.querySelector('.price-chip');
-          const chipVisible = chip ? (chip.getBoundingClientRect().width > 0 && getComputedStyle(chip).display !== 'none') : false;
-          const tabs = document.querySelector('.bottom-tabs');
-          const tabsVisible = tabs ? getComputedStyle(tabs).display !== 'none' : false;
-          return { chipVisible, tabsVisible, navVisible: !!document.querySelector('.desktop-nav') };
-        });
-        check(
-          '390 -> 1280 without reload: desktop truck, desktop nav, no bottom tabs, compact price chip visible',
-          !desktop1280.tabsVisible && desktop1280.navVisible && desktop1280.chipVisible,
-          JSON.stringify(desktop1280),
-        );
-        await page.setViewportSize({ width: 1440, height: 900 });
-        await page.waitForTimeout(200);
-        const desktop1440 = await page.evaluate(() => {
-          const chip = document.querySelector('.price-chip');
-          const chipVisible = chip ? (chip.getBoundingClientRect().width > 0 && getComputedStyle(chip).display !== 'none') : false;
-          return { chipVisible };
-        });
-        check('1440 px: price chip is visible', desktop1440.chipVisible);
-        await page.setViewportSize({ width: 390, height: 844 });
-        await page.waitForFunction(() => !!document.querySelector('.truck-scene.vertical svg') && !!document.querySelector('.bottom-tabs'), undefined, { timeout: 3000 });
-        check('1440 -> 390 without reload: vertical truck and bottom tabs return', true);
+        await page.locator('header .brand').click();
+        await page.waitForSelector('.parcel-pass .stub');
+        const origin = await page.evaluate(() => performance.timeOrigin);
+        for (const size of [767, 768, 1023, 1024, 1199, 1200, 1280, 1440, 390]) {
+          await page.setViewportSize({ width: size, height: size === 390 ? 844 : 900 });
+          const layout = await page.evaluate(() => {
+            const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+            const pass = rect('.parcel-pass');
+            const meter = rect('[aria-labelledby="meter-title"]');
+            const stub = document.querySelector('.parcel-pass .stub')!;
+            return {
+              origin: performance.timeOrigin,
+              fits: document.documentElement.scrollWidth <= innerWidth + 1,
+              header: ['header .brand', '#site-search', 'header nav.desktop-nav', '.price-chip'].every((s) => rect(s).width > 0),
+              truck: rect('.truck-svg').width,
+              seam: getComputedStyle(stub).borderLeftStyle === 'dashed' ? 'vertical' : getComputedStyle(stub).borderTopStyle === 'dashed' ? 'horizontal' : 'none',
+              columns: getComputedStyle(document.querySelector('.parcel-pass .tile-grid')!).gridTemplateColumns.split(' ').length,
+              stacked: meter.top >= pass.bottom - 1,
+              sideBySide: meter.left >= pass.right && Math.abs(pass.top - meter.top) <= 1,
+            };
+          });
+          check(`390 -> ${size}: responsive header, highway and pass without reloading`,
+            layout.origin === origin && layout.fits && layout.header && layout.truck >= 339.5 &&
+            layout.seam === (size < 768 ? 'horizontal' : 'vertical') && layout.columns === (size < 1200 ? 2 : 4) &&
+            (size < 1024 ? layout.stacked : layout.sideBySide), JSON.stringify(layout));
+        }
       }
 
       await page.close();

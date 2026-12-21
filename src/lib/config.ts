@@ -38,18 +38,21 @@ export const STORAGE_KEYS = {
   theme: 'pp.theme',
   market: 'pp.market',
   moments: 'pp.moments',
+  discoveries: 'pp.discoveries',
+  paint: 'pp.paint',
 } as const;
 
 export type Units = 'btc' | 'sats';
 export type TokensSetting = 'show' | 'collapse' | 'hide';
-export type Theme = 'paper' | 'mint' | 'sky' | 'peach' | 'lilac' | 'midnight';
-export const THEMES: readonly Theme[] = ['paper', 'mint', 'sky', 'peach', 'lilac', 'midnight'];
+export type Theme = 'paper';
+export const THEMES: readonly Theme[] = ['paper'];
 export type Tier = 'cheap' | 'normal' | 'rushed';
+export const SAMPLE_PARCEL = '034077c91b1c1d7c73e59331144ed058eafdb06cba1dea23efea997ccf57f0b9';
 
 export const TIER_SHADES: Record<Tier, { fill: string; edge: string }> = {
-  cheap: { fill: '#EBD6B2', edge: '#C9A56E' },
-  normal: { fill: '#D6A965', edge: '#AE7D3E' },
-  rushed: { fill: '#B8742F', edge: '#8A5018' },
+  cheap: { fill: '#6EA179', edge: '#2C2621' },
+  normal: { fill: '#E5B96B', edge: '#2C2621' },
+  rushed: { fill: '#C9533B', edge: '#2C2621' },
 };
 
 export const SENTENCE_COLOURS = {
@@ -81,3 +84,6 @@ export const STORY_FACTS = [
   { height: 709632, timestamp: Date.UTC(2021, 10, 14, 5, 15, 27) / 1000 },
   { height: 840000, timestamp: Date.UTC(2024, 3, 20, 0, 9, 27) / 1000 },
 ] as const;
+
+export const SAMPLE_ADDRESS = 'bc1q77sdvedqmzyx4hhe764lt4u82nckkx27tlez5u';
+export const SAMPLE_XPUB = 'xpub661MyMwAqRbcFtXgS5sYJABqqG9YLmC4Q1Rdap9gSE8NqtwybGhePY2gZ29ESFjqJoCu1Rupje8YtGqsefD265TMg7usUDFdp6W1EGMcet8';
