@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { COPY, fillCopy } from './lib/copy';
   import { formatFiat, formatInt, shortId } from './lib/format';
   import { live } from './lib/live';
@@ -86,10 +86,23 @@
 
   $: if ($route.name === 'tx' && /^[\da-f]{64}$/.test($route.txid)) selectedParcel.set($route.txid);
   $: activeTab = $route.name === 'wallet' ? 'address' : $route.name;
+  let tabs: HTMLElement;
+  $: if (tabs && activeTab) void revealTab(tabs);
+
+  async function revealTab(nav: HTMLElement) {
+    await tick();
+    const link = nav.querySelector<HTMLElement>('[aria-current]');
+    if (link && nav.scrollWidth > nav.clientWidth) {
+      nav.scrollLeft += link.getBoundingClientRect().left - nav.getBoundingClientRect().left
+        - (nav.clientWidth - link.offsetWidth) / 2;
+    }
+  }
+  $: addressHref = $route.name === 'wallet' ? `#/wallet/${$route.key}`
+    : $route.name === 'address' && $route.address ? `#/address/${$route.address}` : '#/address';
   $: desktopNav = [
     { name: 'depot', label: COPY.nav.depot, href: '#/' },
     { name: 'tx', label: COPY.nav.parcel, href: `#/tx/${$selectedParcel || $pins[0] || SAMPLE_PARCEL}` },
-    { name: 'address', label: COPY.nav.addresses, href: activeTab === 'address' ? window.location.hash : '#/address' },
+    { name: 'address', label: COPY.nav.addresses, href: addressHref },
     { name: 'find', label: COPY.nav.findDesktop, href: '#/find' },
     { name: 'story', label: COPY.nav.storyDesktop, href: '#/story' },
   ];
@@ -179,31 +192,31 @@
     <div class="header-search">
       <SearchBox inputId="site-search" compact />
     </div>
-      <nav class="desktop-nav" aria-label={COPY.common.mainNav}>
-        {#each desktopNav as item (item.name)}
-          <a
-            class="nav-link"
-            class:active={activeTab === item.name}
-            aria-current={activeTab === item.name ? 'page' : undefined}
-            href={item.href}
-          >
-            {item.label}
-          </a>
-        {/each}
-      </nav>
+    <nav bind:this={tabs} class="desktop-nav" aria-label={COPY.common.mainNav}>
+      {#each desktopNav as item (item.name)}
+        <a
+          class="nav-link"
+          class:active={activeTab === item.name}
+          aria-current={activeTab === item.name ? 'page' : undefined}
+          href={item.href}
+        >
+          {item.label}
+        </a>
+      {/each}
+    </nav>
 
     <div class="header-tools">
       <span class="live-wrap" role="status" title={liveAria} aria-label={liveAria}>
         <span class="live-dot {liveDotClass}" aria-hidden="true"></span>
-      {#if $liveState.price != null && !$liveState.exampleMode}
-        <span class="price-chip" title={$liveState.priceSource === 'coingecko' ? COPY.footer.priceFromCoingecko : undefined}>
-          {#key $liveState.price}
-            <span class="num-tick">{formatFiat($liveState.price)}</span>
-          {/key}
-        </span>
-      {:else}
-        <span class="live-text">{liveLabel}</span>
-      {/if}
+        {#if $liveState.price != null && !$liveState.exampleMode}
+          <span class="price-chip" title={$liveState.priceSource === 'coingecko' ? COPY.footer.priceFromCoingecko : undefined}>
+            {#key $liveState.price}
+              <span class="num-tick">{formatFiat($liveState.price)}</span>
+            {/key}
+          </span>
+        {:else}
+          <span class="live-text">{liveLabel}</span>
+        {/if}
       </span>
       <button
         class="icon-btn"

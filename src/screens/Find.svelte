@@ -613,8 +613,10 @@
                   <div><dt>{TIME.subsidy}</dt><dd>{subsidyLabel(result.winner.height)}</dd></div>
                   <div>
                     <dt>{TIME.since}</dt>
-                    <dd>{stats.since == null ? TIME.unavailable : formatInt(stats.since)}</dd>
-                    {#if stats.since != null}<small>{fillCopy(TIME.tip, { height: formatInt(result.tipHeight) })}</small>{/if}
+                    <dd>
+                      {stats.since == null ? TIME.unavailable : formatInt(stats.since)}
+                      {#if stats.since != null}<small>{fillCopy(TIME.tip, { height: formatInt(result.tipHeight) })}</small>{/if}
+                    </dd>
                   </div>
                   <div><dt>{TIME.tx}</dt><dd>{stats.transactions == null ? TIME.unavailable : formatInt(stats.transactions)}</dd></div>
                   <div><dt>{TIME.size}</dt><dd>{stats.bytes == null ? TIME.unavailable : fillCopy(TIME.bytes, { count: formatInt(stats.bytes) })}</dd></div>

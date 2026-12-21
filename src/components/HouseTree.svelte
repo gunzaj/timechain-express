@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { COPY } from '../lib/copy';
-  import { HOUSE } from '../lib/houseCopy';
+  import { HOUSE, COPY } from '../lib/copy';
   import type { WalletScript } from '../lib/xpub';
   import House from './House.svelte';
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { COPY, fillCopy } from '../lib/copy';
+  import { HOUSE, COPY, fillCopy } from '../lib/copy';
   import { amountParts, formatAmount, formatInt, shortId } from '../lib/format';
   import { live } from '../lib/live';
   import { isRateLimited, sleep } from '../lib/data';
@@ -16,7 +16,6 @@
   } from '../lib/xpub';
 
   import { onDestroy } from 'svelte';
-  import { HOUSE } from '../lib/houseCopy';
   import HouseTree from '../components/HouseTree.svelte';
 
   export let key: string;

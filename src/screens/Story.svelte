@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { COPY, fillCopy } from '../lib/copy';
-  import { HOUSE } from '../lib/houseCopy';
+  import { HOUSE, COPY, fillCopy } from '../lib/copy';
   import { formatAmount, formatFiat } from '../lib/format';
   import { live } from '../lib/live';
   import { settings } from '../lib/store';
@@ -85,10 +84,9 @@
   .timeline { display: block; width: 100%; max-width: 1120px; padding: 0; margin: 0 auto; }
   .timeline::before, .story-card::before { content: none; }
   .story-card, .story-card:hover {
-    position: relative; display: grid; align-items: center; grid-template-columns: 35% 1fr; gap: 14%;
+    position: relative; display: grid; align-items: center; grid-template-columns: 1fr 1fr; gap: 26%;
     padding: 32px 3%; background: none; border: none; box-shadow: none; transform: none; min-height: 250px;
   }
-  .story-card:nth-child(even) { grid-template-columns: 1fr 35%; }
   .story-card:nth-child(even) .entry { grid-area: 1 / 1; }
   .story-card .bend { position: absolute; top: 0; left: 37%; width: 26%; height: 100%; pointer-events: none; }
   .story-card:nth-child(odd) .bend { transform: scaleX(-1); }
@@ -103,7 +101,7 @@
   .post a.pizza { background: var(--orange-light); color: var(--ink); }
   .post a:hover, .post a:focus-visible { text-decoration: underline; }
   .post span { display: block; font: 700 24px var(--font-head); margin-bottom: 4px; }
-  .entry { overflow-wrap: anywhere; }
+  .entry { position: relative; overflow-wrap: anywhere; }
   .entry .mono { font-size: 13px; color: var(--ink-soft); }
   .entry h2 { margin-top: 6px; font-size: clamp(23px, 2.4vw, 34px); }
   .entry p { margin: 10px 0; line-height: 1.55; }

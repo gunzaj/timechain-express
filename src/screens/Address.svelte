@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { COPY, fillCopy } from '../lib/copy';
+  import { HOUSE, COPY, fillCopy } from '../lib/copy';
   import {
     addressFlow,
     confirmedBalance,
@@ -17,7 +17,6 @@
   import Icon from '../components/Icon.svelte';
   import House from '../components/House.svelte';
   import HouseLookup from '../components/HouseLookup.svelte';
-  import { HOUSE } from '../lib/houseCopy';
 
   export let address: string;
 

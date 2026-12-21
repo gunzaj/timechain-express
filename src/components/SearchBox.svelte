@@ -4,8 +4,9 @@
   import { navigate } from '../lib/router';
   import { exampleMode } from '../lib/store';
   import { SAMPLE_PARCEL } from '../lib/config';
-  import { SAMPLE_XPUB } from '../lib/houseCopy';
+  import { SAMPLE_XPUB } from '../lib/config';
   import { live } from '../lib/live';
+  import { isPhone } from '../lib/phone';
   import Icon from './Icon.svelte';
 
   export let inputId = 'tracking-id';
@@ -47,8 +48,7 @@
 </script>
 
 <form class="tracking" class:compact on:submit|preventDefault={submit}
-  on:focusout={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) showSamples = false; }}
-  on:keydown={e => { if (e.key === 'Escape') showSamples = false; }}>
+  on:focusout={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) showSamples = false; }}>
   {#if !compact}
     <label for={inputId}><Icon name="search" size={18} />{COPY.depot.track}</label>
   {/if}
@@ -57,8 +57,9 @@
       id={inputId}
       bind:value
       on:focus={() => showSamples = true}
+      on:keydown={e => { if (e.key === 'Escape') showSamples = false; }}
       on:input={() => { error = ''; showSamples = !value; }}
-      placeholder={compact ? COPY.search.placeholder : COPY.depot.trackPlaceholder}
+      placeholder={!compact ? COPY.depot.trackPlaceholder : $isPhone && !showSamples ? COPY.search.label : COPY.search.placeholder}
       aria-label={compact ? COPY.search.aria : undefined}
       aria-invalid={!!error}
       aria-describedby={`${inputId}-note`}

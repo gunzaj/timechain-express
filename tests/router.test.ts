@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseHash } from '../src/lib/router';
-import { SAMPLE_ADDRESS, SAMPLE_XPUB } from '../src/lib/houseCopy';
+import { SAMPLE_ADDRESS, SAMPLE_XPUB } from '../src/lib/config';
 import { parseAddress } from '../src/lib/address';
 import { parseExtendedPublicKey } from '../src/lib/xpub';
 import { lookupHash } from '../src/lib/lookup';

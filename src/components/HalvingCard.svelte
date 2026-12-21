@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { COPY, fillCopy } from '../lib/copy';
-  import { HOUSE } from '../lib/houseCopy';
+  import { HOUSE, COPY, fillCopy } from '../lib/copy';
   import { computeHalving } from '../lib/halving';
   import { formatAmount, formatInt, formatPercent } from '../lib/format';
   import { settings } from '../lib/store';

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { COPY } from '../lib/copy';
-  import { HOUSE, SAMPLE_ADDRESS, SAMPLE_XPUB } from '../lib/houseCopy';
+  import { HOUSE, COPY } from '../lib/copy';
+  import { SAMPLE_ADDRESS, SAMPLE_XPUB } from '../lib/config';
   import { classifyLookup, lookupHash } from '../lib/lookup';
   import { navigate } from '../lib/router';
   import House from './House.svelte';
