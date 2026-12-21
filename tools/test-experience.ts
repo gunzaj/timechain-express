@@ -65,7 +65,7 @@ async function main() {
     for (const width of [1280, 390]) {
       const context = await browser.newContext({
         viewport: { width, height: width === 390 ? 844 : 800 }, colorScheme: 'dark',
-        timezoneId: 'UTC', reducedMotion: 'reduce', serviceWorkers: 'block',
+        timezoneId: 'UTC', reducedMotion: 'reduce', serviceWorkers: 'block', hasTouch: width === 390,
       });
       const tx = Object.values(f.txs).find((t: any) =>
         t.status?.block_hash === f.blocks[0].id && !t.vin[0].is_coinbase) as any;
@@ -104,6 +104,22 @@ async function main() {
       await page.waitForSelector('.hatch-pile');
       if (visual) await compare(page, `depot-${width}`);
       await inspect(page, 'depot');
+      const driver = page.locator('.truck-scene .wave');
+      await driver.focus();
+      await driver.locator('.hand').waitFor();
+      assert.equal(await driver.evaluate(el => el.getAnimations({ subtree: true }).length), 0);
+      await driver.blur();
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      for (const kind of ['wave', 'cat', 'shades']) {
+        const spot = page.locator(`.highway button.${kind}`);
+        if (width === 390) await spot.tap();
+        else await spot.hover();
+        await spot.locator('svg').waitFor();
+        assert(await spot.evaluate(el => el.getAnimations({ subtree: true }).length > 0));
+        if (capture) await spot.screenshot({ path: `test-results/${kind}-${width}.png`, animations: 'disabled' });
+      }
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.locator('.truck-scene').evaluate(el => el.scrollIntoView({ inline: 'center', block: 'nearest' }));
       await page.locator('.departures-jump').click();
       assert(await page.locator('.departures').evaluate(el => document.activeElement === el));
       assert.equal(await page.locator('.latest-grid a').first().getAttribute('href'), `#/truck/${f.blocks[0].height}`);
