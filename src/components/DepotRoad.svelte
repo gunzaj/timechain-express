@@ -10,6 +10,7 @@
   import type { Block } from '../lib/types';
   import { blockDriver, blockVSizeOf } from '../lib/view';
   import TruckSVG from './TruckSVG.svelte';
+  import RoadSurprise from './RoadSurprise.svelte';
 
   export let block: Block | null = null;
   export let parcels: TruckParcel[] = [];
@@ -125,6 +126,7 @@
         <path d="M236 84q10 -3 17 7q1 -11 13 -14M272 66q6 -2 11 5q2 -8 10 -9M1074 74q8 -3 16 5q1 -8 11 -11" fill="none"/>
       </svg>
       <div class="paving"></div>
+      <RoadSurprise kind="shades" />
       <div class="station">
         <svg viewBox="0 0 210 186" aria-hidden="true" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
           <path d="M17 75H191V184H17Z" fill="var(--paper-card)"/>
@@ -147,6 +149,7 @@
           {/each}
           <path d="M10 184H205"/>
         </svg>
+        <RoadSurprise kind="cat" />
         {#if $state.mempool}
           <span>{fillCopy(ROAD.waiting, { count: formatInt($state.mempool.count) })}</span>
         {/if}
@@ -179,6 +182,7 @@
           <TruckSVG parcels={stage.parcels} nTx={stage.block?.tx_count ?? 0} blockVSize={blockVSizeOf(stage.block)} {marketM}
             {selectedTxid} {activeTier} {onselect} loading={stage.loading} interactive={motion !== 'leaving'} maxParcels={$isPhone ? 48 : 110}
             ariaLabel={height == null ? ROAD.title : title(height)}/>
+          {#if motion === 'idle'}<RoadSurprise kind="wave" />{/if}
         </div>
       </div>
       <div class="convoy">
