@@ -23,13 +23,35 @@
   let viewport: HTMLElement;
   let now = Date.now();
   let expanded = false;
+  let stage = { block, parcels, loading };
+  let motion: 'idle' | 'leaving' | 'entering' = 'idle';
+  let timer: ReturnType<typeof setTimeout>;
+  let sequence = $state.newBlockSeq;
+
+  // Keep the departing cargo intact while the new summary loads.
+  $: updateStage($state.newBlockSeq, { block, parcels, loading });
+  function updateStage(seq: number, incoming: typeof stage) {
+    if (seq !== sequence) {
+      sequence = seq;
+      clearTimeout(timer);
+      if (seq && stage.block && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        motion = 'leaving';
+        timer = setTimeout(() => {
+          stage = { block, parcels, loading };
+          motion = 'entering';
+          timer = setTimeout(() => motion = 'idle', 550);
+        }, 650);
+      } else motion = 'idle';
+    }
+    if (motion !== 'leaving') stage = incoming;
+  }
   onMount(() => {
     const center = () => viewport.scrollLeft = (viewport.scrollWidth - viewport.clientWidth) / 2;
     center();
     const observer = new ResizeObserver(center);
     observer.observe(viewport);
-    const timer = setInterval(() => now = Date.now(), 30000);
-    return () => { observer.disconnect(); clearInterval(timer); };
+    const clock = setInterval(() => now = Date.now(), 30000);
+    return () => { observer.disconnect(); clearInterval(clock); clearTimeout(timer); };
   });
 
   const number = (height: number) => fillCopy(ROAD.number, { height: formatInt(height) });
@@ -150,9 +172,12 @@
           {:else}{loading ? ROAD.loading : ROAD.missing}{/if}
         </h1>
         <p>{subtitle}</p>
-        <div class="truck-scene">
-          <TruckSVG {parcels} nTx={block?.tx_count ?? 0} blockVSize={size} {marketM}
-            {selectedTxid} {activeTier} {onselect} {loading} maxParcels={$isPhone ? 48 : 110}
+        <div class="truck-scene truck-anim {motion}">
+          {#if motion === 'leaving'}
+            <div class="exhaust" aria-hidden="true"><span></span><span></span><span></span></div>
+          {/if}
+          <TruckSVG parcels={stage.parcels} nTx={stage.block?.tx_count ?? 0} blockVSize={blockVSizeOf(stage.block)} {marketM}
+            {selectedTxid} {activeTier} {onselect} loading={stage.loading} interactive={motion !== 'leaving'} maxParcels={$isPhone ? 48 : 110}
             ariaLabel={height == null ? ROAD.title : title(height)}/>
         </div>
       </div>
@@ -224,11 +249,25 @@
     border-top:2px dashed var(--ink-soft); z-index:-1;
   }
   .prompt { margin:10px auto 0; font-size:14px; }
+  .truck-anim { position:relative; }
+  .exhaust { position:absolute; bottom:12%; left:1%; }
+  .exhaust span {
+    position:absolute; width:12px; height:12px; border:1px solid var(--ink-soft);
+    border-radius:50%; background:var(--paper-white);
+  }
   @media (prefers-reduced-motion:no-preference) {
+    .leaving { animation:depart .65s ease-in both; }
+    .entering { animation:arrive .55s ease-out both; }
+    .exhaust span { animation:smoke .45s linear both; }
+    .exhaust span:nth-child(2) { animation-delay:.1s; }
+    .exhaust span:nth-child(3) { animation-delay:.2s; }
     .convoy a,.next button { transition:transform .2s; }
     .convoy a:hover,.next button:hover { transform:translate(3px,-3px); }
     .loading-box { animation:load 3s ease-in-out infinite; }
   }
+  @keyframes depart { to { transform:translateX(55%); opacity:0; } }
+  @keyframes arrive { from { transform:translateX(-55%); opacity:0; } }
+  @keyframes smoke { to { transform:translate(-48px,-22px) scale(1.6); opacity:0; } }
   @keyframes load {
     0% { transform:translateX(-28px); opacity:0; }
     30%,60% { opacity:1; }

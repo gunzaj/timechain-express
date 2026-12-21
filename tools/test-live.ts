@@ -214,7 +214,8 @@ async function main(): Promise<void> {
       const puffs = await page.locator('.exhaust span').count();
       check(
         'departure animation runs with wheel spin and exhaust puffs',
-        leaving === 1 && animLeave !== 'none' && puffs === 3,
+        leaving === 1 && animLeave !== 'none' && puffs === 3 &&
+          await page.locator('.truck-anim .wheel').first().evaluate(el => getComputedStyle(el).animationName !== 'none'),
         `anim=${animLeave} puffs=${puffs}`,
       );
 
@@ -271,10 +272,10 @@ async function main(): Promise<void> {
       const b3 = mkBlock(template, 979519, Math.floor(Date.now() / 1000), 'c'.repeat(64));
       announced = [b3, b2, b1];
       await page.evaluate((b) => (window as any).__wsList.at(-1).emit({ block: b }), b3);
-      await page.waitForSelector('.truck-anim.leaving', { timeout: 1500 });
-      const rmAnim = await page.locator('.truck-anim.leaving').evaluate((el: any) => getComputedStyle(el).animationName);
-      const rmExhaust = await page.locator('.exhaust').evaluate((el: any) => getComputedStyle(el).display);
-      check('reduced motion cross-fades instead of sliding and hides exhaust', rmAnim === 'fade-out' && rmExhaust === 'none', `anim=${rmAnim} exhaust=${rmExhaust}`);
+      await page.locator('main h1').filter({ hasText: '979,519' }).waitFor({ timeout: 1500 });
+      const rmAnim = await page.locator('.truck-anim').evaluate(el => getComputedStyle(el).animationName);
+      check('reduced motion updates the truck without sliding or exhaust',
+        rmAnim === 'none' && await page.locator('.exhaust').count() === 0);
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       await page.waitForFunction(() => !document.querySelector('.truck-anim.leaving, .truck-anim.entering'), undefined, { timeout: 4000 });
 

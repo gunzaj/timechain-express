@@ -93,7 +93,7 @@
           <circle r="30" fill="var(--ink)"/>
           <circle r="25" fill="none" stroke="var(--ink-soft)"/>
           <circle r="18" fill="var(--paper-card)"/>
-          <circle r="12" fill="none" stroke-dasharray="1 8.425" stroke-width="3"/>
+          <circle class="wheel" r="12" fill="none" stroke-dasharray="1 8.425" stroke-width="3"/>
           <circle r="6" fill="var(--orange-light)"/>
         </g>
       {/each}
@@ -158,6 +158,12 @@
 
 <style>
   .vehicle { position:relative; width:100%; }
+  @media (prefers-reduced-motion:no-preference) {
+    :global(.truck-anim:is(.leaving,.entering)) .wheel {
+      transform-box:fill-box; transform-origin:center; animation:spin-wheel .55s linear infinite;
+    }
+  }
+  @keyframes spin-wheel { to { transform:rotate(360deg); } }
   svg.truck-svg { display:block; width:100%; height:auto; filter:none; }
   text { stroke:none; fill:var(--ink); text-anchor:middle; }
   .dim { opacity:.22; }
