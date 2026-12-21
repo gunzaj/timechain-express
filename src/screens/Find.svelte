@@ -377,15 +377,19 @@
 
 <div class="time-machine">
   <div class="page-head">
-    <svg class="clock" viewBox="0 0 120 120" aria-hidden="true">
+    <svg class="clock" class:rewinding={searching} viewBox="0 0 120 120" aria-hidden="true">
       <circle cx="60" cy="62" r="54" fill="var(--road-edge)" />
       <circle cx="60" cy="58" r="54" fill="var(--sun)" />
       <circle cx="60" cy="58" r="45" fill="var(--paper-card)" />
       {#each Array(12) as _, i}
         <circle cx="60" cy="21" r={i % 3 ? 1 : 2} transform={`rotate(${i * 30} 60 58)`} fill="var(--ink)" />
       {/each}
-      <path d="M60 58 V37" stroke-width="5" transform={`rotate(${(hours || 0) * 30 + (minutes || 0) / 2} 60 58)`} />
-      <path d="M60 58 V28" stroke-width="3" transform={`rotate(${(minutes || 0) * 6} 60 58)`} />
+      <g transform={`rotate(${(hours || 0) * 30 + (minutes || 0) / 2} 60 58)`}>
+        <path class="hour-hand" d="M60 58 V37" stroke-width="5" />
+      </g>
+      <g transform={`rotate(${(minutes || 0) * 6} 60 58)`}>
+        <path class="minute-hand" d="M60 58 V28" stroke-width="3" />
+      </g>
       <circle cx="60" cy="58" r="4" fill="var(--orange)" />
     </svg>
     <div>
@@ -702,6 +706,16 @@
     stroke: var(--ink);
     stroke-width: 2;
     stroke-linecap: round;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .rewinding .hour-hand, .rewinding .minute-hand {
+      transform-origin: 60px 58px;
+      animation: rewind 3s linear infinite;
+    }
+    .rewinding .minute-hand { animation-duration: 750ms; }
+  }
+  @keyframes rewind {
+    to { transform: rotate(-1turn); }
   }
   .time-machine .card, .keepsake {
     background: var(--paper-card);

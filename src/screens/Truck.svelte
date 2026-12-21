@@ -17,6 +17,7 @@
   import { TYPES_BY_ID } from '../lib/typesTable';
 
   import BadgePills from '../components/BadgePills.svelte';
+  import GenesisNewspaper from '../components/GenesisNewspaper.svelte';
   import Icon from '../components/Icon.svelte';
   import Legend from '../components/Legend.svelte';
   import ParcelIcon from '../components/ParcelIcon.svelte';
@@ -319,6 +320,10 @@
       {/if}
     </div>
   </div>
+
+  {#if height === 0}
+    <GenesisNewspaper />
+  {/if}
 
   {#if height === null && !hashLookup}
     <div class="state-panel">
