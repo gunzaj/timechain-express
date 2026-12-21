@@ -13,6 +13,7 @@ const update = process.argv.includes('--update');
 const capture = process.argv.includes('--capture');
 
 async function inspect(page: Page, name: string) {
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await page.evaluate(() => document.fonts.ready);
   const width = page.viewportSize()!.width;
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} overflow at ${width}`);
@@ -146,6 +147,16 @@ async function main() {
       await page.goto(`${preview.url}#/address`);
       await page.waitForSelector('.examples a');
       await inspect(page, 'addresses');
+      await page.locator('.examples a[href^="#/address/"]').click();
+      await page.waitForSelector('.holdings-hero dl');
+      await inspect(page, 'house');
+      await page.goto(`${preview.url}#/address`);
+      await page.locator('.examples a[href^="#/wallet/"]').click();
+      await page.waitForSelector('.scan progress');
+      assert.equal(await page.locator('.branches > div').count(), 4);
+      await page.getByRole('button', { name: 'Stop scan' }).click();
+      await page.waitForSelector('.scan', { state: 'detached' });
+      await inspect(page, 'wallet');
       await page.goto(`${preview.url}#/story`);
       await page.waitForSelector('.story-card');
       await inspect(page, 'milestones');
