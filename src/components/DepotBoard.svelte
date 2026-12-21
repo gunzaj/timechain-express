@@ -57,7 +57,7 @@
     </header>
     {#each biggest as parcel (parcel.txid)}
       <button class="biggest-row" class:current={selectedTxid === parcel.txid}
-        aria-label={copy.inspect(shortId(parcel.txid))} on:click={() => oninspect(parcel.txid)}>
+        title={copy.inspect(shortId(parcel.txid))} on:click={() => oninspect(parcel.txid)}>
         <ParcelIcon size={28} />
         <span>
           <strong>{copy.parcelSize(formatInt(parcel.vsize))}</strong>

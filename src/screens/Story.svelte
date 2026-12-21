@@ -59,7 +59,7 @@
 <div class="route">
   <HalvingCard tip={$liveState.tip?.height ?? null} difficulty={$liveState.difficulty} full />
   <div class="timeline">
-    {#each COPY.storyCards as card (card.id)}
+    {#each COPY.storyCards as card, i (card.id)}
       <article class="story-card" aria-labelledby={`story-${card.id}`}>
         <div class="post">
           <a href={`#/truck/${card.height}`} class:halving={'rewardLine' in card} class:pizza={card.id === 'pizza'}>
