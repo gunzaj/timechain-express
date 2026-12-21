@@ -267,7 +267,7 @@
     vsize: r.vsize,
     rate: r.rate ?? (r.vsize > 0 ? r.fee / r.vsize : 0),
   }));
-  $: truckAria = fillCopy($isPhone ? COPY.depot.verticalTruckAria : COPY.depot.truckAria, {
+  $: truckAria = fillCopy(COPY.depot.truckAria, {
     count: formatInt(block?.tx_count ?? 0),
     fullness,
   });
