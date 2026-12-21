@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { COPY, fillCopy } from '../lib/copy';
-  import { GENESIS_TIMESTAMP } from '../lib/config';
+  import { GENESIS_TIMESTAMP, STORY_FACTS } from '../lib/config';
   import { esploraSource } from '../lib/data';
   import {
     formatDateTimeLocal,
@@ -11,7 +11,7 @@
   import { unixToLocalParts, zonedToUnix, type FindResult } from '../lib/find';
   import { TIME } from '../lib/timeCopy';
   import { PRICE_START, gapLabel, historicalPrice, lookupMoment, momentStamp, priceLabel, snapshot, subsidyLabel } from '../lib/timeMachine';
-  import { drawCard } from '../lib/card';
+  import { drawCard, loadCardFonts, renderPng, type CardTheme, type CardFormat, type CardInput } from '../lib/card';
   import { addMoment, loadMoments, removeMoment, saveMoments } from '../lib/moments';
   import { buildFindHash, defaultTimezone, navigate, type FindQuery } from '../lib/router';
   import { exampleMode, getSource, settings } from '../lib/store';
@@ -19,6 +19,7 @@
   import type { Moment } from '../lib/types';
 
   import Icon from '../components/Icon.svelte';
+  import Toast from '../components/Toast.svelte';
 
   export let query: FindQuery;
 
@@ -73,11 +74,22 @@
   let exportFailed = false;
   let moments: Moment[] = [];
   let canvasEl: HTMLCanvasElement | null = null;
+  let stampEl: HTMLCanvasElement | null = null;
+  let theme: CardTheme = 'parchment';
+  let showPrice = true;
+  let fontsReady = false;
+  let canShare = false;
+  let savedPng = false;
+  let toastTimer: ReturnType<typeof setTimeout>;
+  const themes = Object.keys(TIME.themes) as CardTheme[];
+  const formats = Object.keys(TIME.download) as CardFormat[];
   let shareInputEl: HTMLInputElement | null = null;
   let lastQueryKey = '';
   let lookupSeq = 0;
 
   $: nerd = $settings.nerd;
+  $: today = unixToLocalParts(Math.floor(Date.now() / 1000), tz).date;
+  $: [hours, minutes] = timeStr.split(':').map(Number);
   $: commonZones = [...new Set([deviceTz, ...COMMON_ZONES])];
   $: zonesWithCurrent = tz && !allZones.includes(tz) ? [tz, ...allZones] : allZones;
   $: otherZones = zonesWithCurrent.filter((z) => !commonZones.includes(z));
@@ -119,10 +131,10 @@
   function clearResult() {
     lookupSeq++;
     searching = false;
-    drawFailed = false;
     exportFailed = false;
     result = null;
     resultPrice = undefined;
+    showPrice = true;
     saved = false;
     copied = false;
     copyError = false;
@@ -131,11 +143,19 @@
   }
 
   onMount(() => {
+    void loadCardFonts().then(() => fontsReady = true).catch(() => drawFailed = true);
+    canShare = !!navigator.share && !!navigator.canShare?.({
+      files: [new File([new Uint8Array(1)], 'truck.png', { type: 'image/png' })],
+    });
     moments = loadMoments();
     if (lastQueryKey === '' && query.ts == null) {
       lastQueryKey = qk;
       initDefaults();
     }
+    return () => {
+      lookupSeq++;
+      clearTimeout(toastTimer);
+    };
   });
 
   function messageFor(code: 'beforeFirst' | 'future' | 'notFound'): string {
@@ -165,7 +185,7 @@
       result = res;
       resultTs = ts;
       resultTz = zone;
-      resultName = who.trim().slice(0, 40) || COPY.find.unnamed;
+      resultName = who.trim().slice(0, 40) || TIME.unnamed;
       searching = false;
     } catch {
       if (seq !== lookupSeq) return;
@@ -186,17 +206,20 @@
       return;
     }
     const nowSec = Math.floor(Date.now() / 1000);
-    if (zoned.ts < GENESIS_TIMESTAMP) {
+    // The minute picker cannot represent seconds from a preset or shared URL.
+    const ts = result && zone === resultTz && Math.floor(resultTs / 60) === Math.floor(zoned.ts / 60)
+      ? resultTs : zoned.ts;
+    if (ts < GENESIS_TIMESTAMP) {
       clearResult();
       formError = COPY.find.beforeFirst;
       return;
     }
-    if (zoned.ts > nowSec) {
+    if (ts > nowSec) {
       clearResult();
       formError = COPY.find.inFuture;
       return;
     }
-    void runLookup(zoned.ts, zone, name, zoned.ambiguous);
+    void runLookup(ts, zone, name, zoned.ambiguous);
   }
 
   $: sparse =
@@ -204,8 +227,9 @@
 
   $: shareLink =
     result != null && typeof location !== 'undefined'
-      ? `${location.origin}${location.pathname}${buildFindHash({ ts: resultTs, tz: resultTz, name: resultName === COPY.find.unnamed ? '' : resultName })}`
+      ? `${location.origin}${location.pathname}${buildFindHash({ ts: resultTs, tz: resultTz, name: resultName === TIME.unnamed ? '' : resultName })}`
       : '';
+  $: if (shareLink && location.href !== shareLink) history.replaceState(history.state, '', shareLink);
 
   $: currency = $settings.currency;
   $: if (result) {
@@ -219,19 +243,18 @@
       });
   }
   $: stats = result ? snapshot(result.winner, result.tipHeight) : null;
-  $: theme = $settings.theme;
-  $: if (canvasEl && result) {
-    theme;
+  $: driver = result ? blockDriver(result.winner) : null;
+  $: card = result ? {
+    theme, showPrice, name: resultName, tz: resultTz,
+    height: result.winner.height, hash: result.winner.id,
+    blockTs: result.winner.timestamp, gapSeconds: result.gapSeconds,
+    priceEur: resultPrice ?? null, miner: driver, nTx: result.winner.tx_count,
+    fullness: result.winner.weight ? result.winner.weight / 4_000_000 : undefined,
+  } satisfies CardInput : null;
+  $: busy = !fontsReady || drawFailed || downloading || resultPrice === undefined;
+  $: if (canvasEl && stampEl && card && fontsReady) {
     try {
-      drawCard(canvasEl, {
-        name: resultName,
-        height: result.winner.height,
-        hash: result.winner.id,
-        tz: resultTz,
-        blockTs: result.winner.timestamp,
-        gapSeconds: result.gapSeconds,
-        priceEur: resultPrice ?? null,
-      });
+      drawCard(canvasEl, card, stampEl);
       drawFailed = false;
     } catch {
       drawFailed = true;
@@ -240,7 +263,7 @@
 
   function onNameInput(event: Event) {
     if (!result) return;
-    resultName = (event.currentTarget as HTMLInputElement).value.trim().slice(0, 40) || COPY.find.unnamed;
+    resultName = (event.currentTarget as HTMLInputElement).value.trim().slice(0, 40) || TIME.unnamed;
     saved = false;
   }
 
@@ -264,13 +287,13 @@
   }
 
   function openSaved(m: Moment) {
-    navigate(buildFindHash({ ts: m.ts, tz: m.tz, name: m.name === COPY.find.unnamed ? '' : m.name }));
+    navigate(buildFindHash({ ts: m.ts, tz: m.tz, name: m.name === TIME.unnamed ? '' : m.name }));
   }
 
   async function copyShare() {
     if (!shareLink) return;
     copyError = false;
-    const text = `${COPY.find.shareCopyPrefix}${shareLink}`;
+    const text = shareLink;
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
@@ -295,25 +318,45 @@
     }
   }
 
-  async function downloadCard() {
-    if (!canvasEl || !result || downloading) return;
-    const canvas = canvasEl;
-    const height = result.winner.height;
+  async function downloadCard(format: CardFormat, share = false) {
+    if (!card || busy) return;
+    const filename = `timechain-truck-${card.height}.png`;
     const seq = lookupSeq;
     downloading = true;
     exportFailed = false;
     try {
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        stampEl?.animate([
+          { transform: 'scale(1.25)', opacity: 0.45 },
+          { transform: 'scale(.9)', offset: 0.65 },
+          { transform: 'scale(1)', opacity: 1 },
+        ], { duration: 280, easing: 'ease-out' });
+      }
+      const blob = await renderPng({ ...card, format });
       if (seq !== lookupSeq) return;
-      if (!blob) throw new Error(TIME.exportError);
+      if (share) {
+        const files = [new File([blob], filename, { type: 'image/png' })];
+        if (navigator.canShare?.({ files })) {
+          await navigator.share({ files });
+          return;
+        }
+      }
       const url = URL.createObjectURL(blob);
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `timechain-express-block-${height}.png`;
+      if ('download' in a && !share) a.download = filename;
+      else {
+        window.open(url, '_blank', 'noopener,noreferrer');
+        return;
+      }
       document.body.appendChild(a);
       try { a.click(); } finally { a.remove(); }
-    } catch {
+      savedPng = true;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => savedPng = false, 2200);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
       if (seq === lookupSeq) exportFailed = true;
     } finally {
       downloading = false;
@@ -322,22 +365,31 @@
 
   function pickQuickMoment(moment: (typeof TIME.quickMoments)[number]) {
     if (searching || $exampleMode) return;
-    name = moment.name;
-    dateStr = moment.date;
-    timeStr = moment.time;
-    tz = moment.tz;
-    const parsed = zonedToUnix(moment.date, moment.time, moment.tz);
-    if (parsed.ok && parsed.ts != null) {
-      navigate(buildFindHash({ ts: parsed.ts, tz: moment.tz, name: moment.name }));
-    }
+    const fact = STORY_FACTS.find(({ height }) => height === moment.height);
+    if (fact) navigate(buildFindHash({ ts: fact.timestamp, tz: 'UTC', name: moment.name }));
   }
 
 </script>
 
-<div>
+{#if savedPng}<Toast saved />{/if}
+
+<div class="time-machine">
   <div class="page-head">
-    <h1>{COPY.find.title}</h1>
-    <p>{TIME.subtitle}</p>
+    <svg class="clock" viewBox="0 0 120 120" aria-hidden="true">
+      <circle cx="60" cy="62" r="54" fill="var(--road-edge)" />
+      <circle cx="60" cy="58" r="54" fill="var(--sun)" />
+      <circle cx="60" cy="58" r="45" fill="var(--paper-card)" />
+      {#each Array(12) as _, i}
+        <circle cx="60" cy="21" r={i % 3 ? 1 : 2} transform={`rotate(${i * 30} 60 58)`} fill="var(--ink)" />
+      {/each}
+      <path d="M60 58 V37" stroke-width="5" transform={`rotate(${(hours || 0) * 30 + (minutes || 0) / 2} 60 58)`} />
+      <path d="M60 58 V28" stroke-width="3" transform={`rotate(${(minutes || 0) * 6} 60 58)`} />
+      <circle cx="60" cy="58" r="4" fill="var(--orange)" />
+    </svg>
+    <div>
+      <h1>{COPY.find.title}</h1>
+      <p>{TIME.subtitle}</p>
+    </div>
   </div>
 
   {#if $exampleMode}
@@ -350,14 +402,15 @@
       <div class="stack">
         <form class="card find-form" on:submit={onSubmit}>
           <div class="field">
-            <label for="find-name">{COPY.find.nameLabel}</label>
+            <label for="find-name">{TIME.nameLabel}</label>
             <input
               id="find-name"
+              name="name"
               type="text"
               maxlength="40"
               disabled={searching}
               autocomplete="off"
-              placeholder={COPY.find.namePlaceholder}
+              placeholder={TIME.placeholder}
               bind:value={name}
               on:input={onNameInput}
             />
@@ -367,7 +420,7 @@
           <div class="field-row">
             <div class="field">
               <label for="find-date">{COPY.find.dateLabel}</label>
-              <input id="find-date" type="date" bind:value={dateStr} required />
+              <input id="find-date" type="date" min="2009-01-03" max={today} bind:value={dateStr} required />
             </div>
             <div class="field">
               <label for="find-time">{COPY.find.timeLabel}</label>
@@ -401,7 +454,7 @@
           <div class="quick-moments">
             <span class="quick-moments-label">{TIME.quickTitle}</span>
             <div class="quick-moments-row">
-              {#each TIME.quickMoments as m (m.date + m.time)}
+              {#each TIME.quickMoments as m (m.height)}
                 <button type="button" class="quick-chip" disabled={searching} on:click={() => pickQuickMoment(m)}>
                   {m.label}
                 </button>
@@ -480,13 +533,62 @@
         {/if}
 
         {#if result}
+          <section class="keepsake" aria-labelledby="card-title">
+            <h2 id="card-title">{TIME.ticket}</h2>
+            {#if resultPrice != null}
+              <label class="show-price">
+                <input type="checkbox" bind:checked={showPrice} /> {TIME.showPrice}
+              </label>
+            {/if}
+            <fieldset class="themes">
+              <legend class="sr-only">{TIME.themeLabel}</legend>
+              {#each themes as option}
+                <label>
+                  <input type="radio" name="theme" value={option} bind:group={theme} class="sr-only" />
+                  <span>{TIME.themes[option]}</span>
+                </label>
+              {/each}
+            </fieldset>
+            <div class="print" class:failed={drawFailed} role="img" aria-label={fillCopy(TIME.alt, { name: resultName, height: formatInt(result.winner.height) })}>
+              <canvas bind:this={canvasEl} width="900" height="1200"></canvas>
+              <canvas class="postmark" bind:this={stampEl} width="900" height="1200"></canvas>
+            </div>
+            {#if drawFailed || exportFailed}
+              <p class="form-error" role="alert">{drawFailed ? TIME.drawError : TIME.exportError}</p>
+            {/if}
+            <div class="downloads">
+              {#each formats as format}
+                <button type="button" class="btn" on:click={() => downloadCard(format)} disabled={busy}>
+                  <Icon name="download" size={16} /> {TIME.download[format]}
+                </button>
+              {/each}
+              {#if canShare}
+                <button type="button" class="btn secondary" on:click={() => downloadCard('portrait', true)} disabled={busy}>{TIME.share}</button>
+              {/if}
+            </div>
+            <p class="hint">{COPY.find.cardNote}</p>
+            <label class="sr-only" for="share-link">{COPY.find.shareLinkLabel}</label>
+            <div class="share-row">
+              <button class="btn kraft" type="button" on:click={saveMoment} disabled={saved}>
+                <Icon name="check" size={16} /> {saved ? COPY.find.savedButton : TIME.save}
+              </button>
+
+              <button class="btn secondary" type="button" on:click={copyShare}>
+                <Icon name="copy" size={15} /> {copied ? COPY.find.copiedButton : TIME.copyLink}
+              </button>
+            </div>
+            <input id="share-link" type="text" readonly value={shareLink} bind:this={shareInputEl} on:focus={(e) => e.currentTarget.select()} />
+            {#if copyError}<p class="form-error" role="alert">{COPY.find.copyFailed}</p>{/if}
+            <p class="hint">{COPY.find.shareNote}</p>
+          </section>
+
           <section class="result-card" aria-labelledby="result-title">
             <h2 id="result-title" style="font-size:21px">{TIME.closest}</h2>
             <div>{fillCopy(COPY.find.localTimeNote, { date: momentStamp(resultTs, resultTz), tz: resultTz })}</div>
             <div class="result-block">{fillCopy(COPY.find.resultBlock, { height: formatInt(result.winner.height) })}</div>
-            {#if blockDriver(result.winner)}
+            {#if driver && driver !== COPY.truck.driverUnknown}
               <div>
-                <span class="driver-badge">{fillCopy(COPY.truck.driverBadge, { driver: blockDriver(result.winner) ?? '' })}</span>
+                <span class="driver-badge">{fillCopy(COPY.truck.driverBadge, { driver })}</span>
               </div>
             {/if}
             <div class="result-gap">{gapLabel(result.gapSeconds)}</div>
@@ -548,9 +650,6 @@
                 target="_blank"
                 rel="noopener noreferrer"
               >{COPY.find.openMempool}</a>
-              <button class="btn kraft" type="button" on:click={saveMoment} disabled={saved}>
-                <Icon name="check" size={16} /> {saved ? COPY.find.savedButton : COPY.find.saveButton}
-              </button>
             </div>
           </section>
 
@@ -584,34 +683,6 @@
             </div>
           </section>
 
-          <section class="share-box" aria-labelledby="share-title">
-            <h3 id="share-title" style="margin:0 0 4px">{COPY.find.shareTitle}</h3>
-            <label class="sr-only" for="share-link">{COPY.find.shareLinkLabel}</label>
-            <div class="share-row">
-              <input id="share-link" type="text" readonly value={shareLink} bind:this={shareInputEl} on:focus={(e) => e.currentTarget.select()} />
-              <button class="btn secondary small" type="button" on:click={copyShare}>
-                <Icon name="copy" size={15} /> {copied ? COPY.find.copiedButton : COPY.find.copyButton}
-              </button>
-            </div>
-            {#if copyError}<p class="form-error" role="alert">{COPY.find.copyFailed}</p>{/if}
-            <p class="hint">{COPY.find.shareNote}</p>
-          </section>
-
-          <section class="card" aria-labelledby="card-title">
-            <div class="card-head">
-              <h2 id="card-title" style="font-size:20px">{TIME.ticket}</h2>
-            </div>
-            <div class="card-canvas-wrap">
-              <div class="card-canvas-inner" class:failed={drawFailed} role="img" aria-label={fillCopy(TIME.alt, { height: formatInt(result.winner.height) })}>
-                <canvas bind:this={canvasEl} width="900" height="1200"></canvas>
-              </div>
-              {#if drawFailed || exportFailed}<p class="form-error" role="alert">{drawFailed ? TIME.drawError : TIME.exportError}</p>{/if}
-              <button class="btn" type="button" on:click={downloadCard} disabled={drawFailed || downloading || resultPrice === undefined}>
-                <Icon name="download" size={16} /> {downloading ? TIME.downloading : TIME.download}
-              </button>
-              <p class="hint">{COPY.find.cardNote}</p>
-            </div>
-          </section>
         {/if}
       </div>
     </div>
@@ -619,6 +690,93 @@
 </div>
 
 <style>
+  .page-head {
+    display: flex;
+    gap: clamp(12px, 3vw, 32px);
+    align-items: center;
+    background: radial-gradient(ellipse at 15% 50%, var(--paper-deep), transparent 75%);
+    padding-block: 12px;
+  }
+  .clock {
+    width: clamp(82px, 13vw, 144px);
+    flex: none;
+    stroke: var(--ink);
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+  .time-machine .card, .keepsake, .result-card {
+    background: var(--paper-card);
+    border: 1.5px solid var(--ink);
+    border-radius: 14px;
+    box-shadow: 0 2px 0 rgba(44, 38, 33, 0.12);
+  }
+  .find-preview-card { border-color: var(--ink); box-shadow: 3px 4px 0 var(--road-edge); }
+  .find-preview-stamp { color: var(--stamp-green); }
+  .field input, .field select, #share-link {
+    background: var(--paper-white);
+    border: 1px solid var(--rule-strong);
+    border-radius: 9px;
+    min-width: 0;
+    width: 100%;
+  }
+  #share-link { padding: 10px; font: 13px var(--font-mono); }
+  .field input:focus, .field select:focus, .themes input:focus-visible + span {
+    outline: 3px solid var(--orange-light);
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+  .quick-chip {
+    border: 2px dotted var(--ink-soft);
+    border-radius: 4px;
+    background: var(--paper-white);
+    padding: 6px 10px;
+    min-height: 44px;
+  }
+  .quick-chip:hover { background: var(--sun); border-color: var(--ink); }
+  .keepsake {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: clamp(12px, 4cqi, 24px);
+  }
+  .keepsake h2, .keepsake p { margin: 0; text-align: center; }
+  .show-price { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; }
+  .show-price input { width: 19px; height: 19px; accent-color: var(--teal); }
+  .themes, .downloads, .share-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    margin: 0;
+    width: 100%;
+    min-width: 0;
+    border: none;
+    padding: 0;
+  }
+  .themes span {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 6px 10px;
+    border: 1px solid var(--rule-strong);
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .themes label:hover span { border-color: var(--ink); }
+  .themes input:checked + span { background: var(--sun); border-color: var(--ink); }
+  .print {
+    position: relative;
+    width: min(100%, 430px);
+    overflow: hidden;
+    box-shadow: 0 2px 0 rgba(44, 38, 33, 0.12);
+  }
+  .print canvas { display: block; width: 100%; height: auto; }
+  .postmark { position: absolute; inset: 0; transform-origin: 77% 70.5%; }
+  .print.failed { display: none; }
+  .keepsake .btn { flex: 1 1 auto; max-width: 100%; white-space: normal; }
   .snapshot h3 { margin: 0; font-size: 1.2rem; }
   .snapshot dl {
     display: grid;
@@ -644,8 +802,6 @@
   summary { cursor: pointer; font-weight: 700; }
   summary:hover { text-decoration: underline; }
   details p { margin: 8px 0 0; }
-  .card-canvas-inner.failed { display: none; }
-  .card-canvas-wrap .btn { max-width: 100%; white-space: normal; }
   @container (max-width: 335px) {
     .snapshot dl { grid-template-columns: minmax(0, 1fr); }
   }
@@ -665,14 +821,6 @@
   .result-card {
     --inset: clamp(16px, 5cqi, 28px);
     padding: var(--inset);
-    background:
-      repeating-linear-gradient(115deg,
-        var(--orange) 0 14px, transparent 14px 23px,
-        var(--ink-hi) 23px 37px, transparent 37px 46px)
-        top / 100% 6px no-repeat,
-      linear-gradient(150deg, var(--card-hi), var(--card-warm));
-    border: 1px solid var(--line-strong);
-    box-shadow: var(--shadow-md);
   }
   .result-card h2 {
     color: var(--kraft-ink);

@@ -3,12 +3,15 @@
   import { COPY, fillCopy } from '../lib/copy';
   import { toastData } from '../lib/store';
   import { formatInt } from '../lib/format';
+  import { TIME } from '../lib/timeCopy';
   import Icon from './Icon.svelte';
+
+  export let saved = false;
 
   let timer: ReturnType<typeof setTimeout> | null = null;
   let seenSeq = 0;
 
-  $: if ($toastData && $toastData.seq !== seenSeq) {
+  $: if (!saved && $toastData && $toastData.seq !== seenSeq) {
     seenSeq = $toastData.seq;
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => toastData.set(null), 7000);
@@ -38,7 +41,12 @@
   }
 </script>
 
-{#if $toastData}
+{#if saved}
+  <div class="toast" role="status" aria-live="polite">
+    <span class="toast-icon" aria-hidden="true"><Icon name="check" size={20} /></span>
+    <span>{TIME.saved}</span>
+  </div>
+{:else if $toastData}
   <div class="toast" role="status" aria-live="polite">
     <span class="toast-icon" aria-hidden="true"><Icon name="truck" size={20} /></span>
     <span>{message}</span>
