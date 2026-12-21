@@ -45,6 +45,16 @@ on the Depot or a parcel for explanations using the current data. Select the nex
 to see the forecast. In **Time Machine**, historical quotes are optional: missing prices are
 never replaced with today's price on a ticket.
 
+### Storybook surprises
+Wave at the cab window, visit the cat in the depot doorway, give the sun shades
+and press the headlight to honk. Finding all four unlocks the **Gold paint** switch.
+Discovery progress and paint choice stay in this browser. The horn only sounds
+on activation and is separate from the automatic new-truck chime.
+
+Watch for birds and confetti when a new truck arrives, a pizza scooter on May 22
+(local date), the newspaper on truck #0, and the clock rewinding during a Time
+Machine lookup. Reduced motion keeps these illustrations still.
+
 ### Install and use offline
 
 Open a production build over HTTPS (or localhost), then choose Install in a supported

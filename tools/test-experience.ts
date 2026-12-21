@@ -70,8 +70,11 @@ async function main() {
       const tx = Object.values(f.txs).find((t: any) =>
         t.status?.block_hash === f.blocks[0].id && !t.vin[0].is_coinbase) as any;
       let mined = false;
+      let releaseLookup!: () => void;
+      const lookupGate = new Promise<void>(resolve => releaseLookup = resolve);
       const { unhandled } = await installFixtureRoutes(context, {
         before: async (route, url) => {
+          if (url.pathname.includes('/mining/blocks/timestamp/')) await lookupGate;
           const path = `/api/tx/${tx.txid}`;
           if (![path, `${path}/status`].includes(url.pathname)) return false;
           const status = mined ? tx.status : { confirmed: false };
@@ -120,6 +123,24 @@ async function main() {
       }
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.locator('.truck-scene').evaluate(el => el.scrollIntoView({ inline: 'center', block: 'nearest' }));
+      const horn = page.locator('.truck-scene .horn');
+      await horn.focus();
+      assert.equal(await page.locator('.reward').count(), 0);
+      if (width === 390) await horn.tap();
+      else await horn.press('Enter');
+      await page.waitForSelector('.gold .sparkles');
+      const paint = page.locator('.reward button');
+      await paint.click();
+      assert.equal(await page.locator('.truck-scene.gold').count(), 0);
+      await paint.click();
+      assert.equal(await page.locator('.pizza-scooter').count(), 0);
+      await page.clock.setFixedTime(new Date('2026-05-22T12:00:00Z'));
+      await page.reload();
+      await page.waitForSelector('.pizza-scooter');
+      await page.waitForSelector('.gold .sparkles');
+      await page.waitForSelector('.parcel-pass .primary');
+      await inspect(page, 'gold');
+      await page.clock.setFixedTime(new Date('2026-12-19T12:00:00Z'));
       await page.locator('.departures-jump').click();
       assert(await page.locator('.departures').evaluate(el => document.activeElement === el));
       assert.equal(await page.locator('.latest-grid a').first().getAttribute('href'), `#/truck/${f.blocks[0].height}`);
@@ -194,9 +215,17 @@ async function main() {
       await page.getByRole('button', { name: 'Pause traffic' }).click();
       assert.equal(await courier.evaluate(el => getComputedStyle(el).animationPlayState), 'paused');
       await page.getByRole('button', { name: 'Resume traffic' }).click();
-      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(`${preview.url}#/truck/0`);
+      await page.locator('.genesis-newspaper blockquote').getByText(/Chancellor/).waitFor();
+      assert.notEqual(await page.locator('.genesis-newspaper .fold').evaluate(el => getComputedStyle(el).animationName), 'none');
       await page.goto(`${preview.url}#/find?ts=${f.blocks[0].timestamp}&tz=UTC&name=${'W'.repeat(40)}`);
+      await page.waitForSelector('.rewinding .minute-hand');
+      assert.notEqual(await page.locator('.minute-hand').evaluate(el => getComputedStyle(el).animationName), 'none');
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      assert.equal(await page.locator('.minute-hand').evaluate(el => el.getAnimations().length), 0);
+      releaseLookup();
       await page.waitForSelector('.snapshot');
+      assert.equal(await page.locator('.rewinding').count(), 0);
       const match = await page.locator('.match').boundingBox();
       const print = await page.locator('.keepsake').boundingBox();
       assert(match && print && (width === 390 ? match.y >= print.y + print.height : match.x + match.width <= print.x));

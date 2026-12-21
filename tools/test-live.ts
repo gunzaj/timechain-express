@@ -212,6 +212,9 @@ async function main(): Promise<void> {
         ? await page.locator('.truck-anim.leaving').evaluate((el: any) => getComputedStyle(el).animationName)
         : 'missing';
       const puffs = await page.locator('.exhaust span').count();
+      check('a new block brings two cheering birds and confetti',
+        await page.locator('.block-cheer .bird').count() === 2 &&
+        await page.locator('.block-cheer .confetti').evaluate(el => el.getAnimations().length > 0));
       check(
         'departure animation runs with wheel spin and exhaust puffs',
         leaving === 1 && animLeave !== 'none' && puffs === 3 &&
@@ -276,6 +279,15 @@ async function main(): Promise<void> {
       const rmAnim = await page.locator('.truck-anim').evaluate(el => getComputedStyle(el).animationName);
       check('reduced motion updates the truck without sliding or exhaust',
         rmAnim === 'none' && await page.locator('.exhaust').count() === 0);
+      check('reduced motion keeps the birds and confetti still',
+        await page.locator('.block-cheer').evaluate(el => !el.getAnimations({ subtree: true }).length));
+      const horn = page.locator('.truck-scene .horn');
+      await horn.hover();
+      const beforeHonk = await page.evaluate(() => (window as any).__audio.freqs.length);
+      await horn.click();
+      const notes = await page.evaluate(() => (window as any).__audio.freqs.slice(-3));
+      check('only pressing the headlight sounds the horn',
+        beforeHonk === 6 && notes.join(',') === '330,415,494', JSON.stringify(notes));
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       await page.waitForFunction(() => !document.querySelector('.truck-anim.leaving, .truck-anim.entering'), undefined, { timeout: 4000 });
 
