@@ -13,6 +13,11 @@ export const feeCopy = {
     later: 'Waiting at the depot (could take several hours)',
   },
   tiers: { cheap: 'Economical', normal: 'Normal', rushed: 'Rushed' },
+  ranges: (normalFrom: number, rushedFrom: number) => ({
+    rushed: `${rushedFrom}+ sat/vB`,
+    normal: `${normalFrom} to ${rushedFrom}`,
+    cheap: normalFrom > 1 ? `1 to ${normalFrom}` : `<${normalFrom}`,
+  }),
   highlight: (tier: string, height: string) => `Highlighting ${tier} parcels in Truck #${height}`,
   filter: 'Filter parcels by fee rate',
   all: 'All',

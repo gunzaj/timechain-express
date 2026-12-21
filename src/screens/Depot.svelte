@@ -2,18 +2,21 @@
   import { onDestroy } from 'svelte';
   import DepotRoad from '../components/DepotRoad.svelte';
   import FeePlanner from '../components/FeePlanner.svelte';
+  import Learn from '../components/Learn.svelte';
   import ParcelPass from '../components/ParcelPass.svelte';
+  import SavedParcels from '../components/SavedParcels.svelte';
   import Icon from '../components/Icon.svelte';
-  import type { Tier } from '../lib/config';
+  import { BLOCK_CAPACITY_VB, type Tier } from '../lib/config';
   import { COPY } from '../lib/copy';
   import { feeCopy as copy } from '../lib/feeCopy';
-  import { formatInt, formatRate, shortId } from '../lib/format';
+  import { formatFullness, formatInt, formatRate, shortId } from '../lib/format';
   import { live } from '../lib/live';
   import { tierFor, tierLines } from '../lib/market';
   import { currentMarket, getSource, selectedParcel } from '../lib/store';
   import { stampCount } from '../lib/tracking';
   import type { TruckParcel } from '../lib/truck';
   import type { Block, Tx } from '../lib/types';
+  import { blockVSizeOf } from '../lib/view';
 
   const liveState = live.state;
   type Parcel = TruckParcel & { fee: number };
@@ -42,11 +45,8 @@
   $: marketM = $currentMarket;
   $: activeTier = filter === 'meter' ? tierFor(meterRate, marketM) : filter;
   $: lines = tierLines(marketM);
-  $: ranges = {
-    rushed: `${lines.rushedFrom}+ ${copy.unit}`,
-    normal: `${lines.normalFrom} to ${lines.rushedFrom}`,
-    cheap: lines.cheapBelow > 1 ? `1 to ${lines.cheapBelow}` : `<${lines.cheapBelow}`,
-  };
+  $: ranges = copy.ranges(lines.normalFrom, lines.rushedFrom);
+  $: blockSize = blockVSizeOf(block);
   $: matches = view === 'list' ? matching(parcels, query, activeTier, marketM, order, descending) : [];
   $: if (matches) limit = 50;
 
@@ -189,6 +189,11 @@
     {/if}
     <FeePlanner bind:rate={meterRate} onadjust={() => filter = 'meter'} />
   </div>
+  <div class="extras">
+    <SavedParcels />
+    <Learn fullness={blockSize ? formatFullness(blockSize / BLOCK_CAPACITY_VB) : null}
+      target={$liveState.feesRecommended?.halfHourFee ?? null} />
+  </div>
 </div>
 
 <style>
@@ -223,6 +228,7 @@
     margin-top: 24px; display: grid; grid-template-columns: minmax(0, 13fr) minmax(0, 7fr);
     gap: clamp(28px, 2.4vw, 32px);
   }
+  .extras { display: grid; gap: 16px; margin-top: 24px; }
   .placeholder {
     display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 12px;
     min-height: 210px; background: var(--paper-card); border-radius: 14px; border: 1px dashed var(--rule-strong);
