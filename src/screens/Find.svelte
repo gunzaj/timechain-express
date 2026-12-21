@@ -815,7 +815,7 @@
   .match-line, .result-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; }
   .result-block { color: var(--ink); font: 750 clamp(26px, 6cqi, 36px)/1.2 var(--font-head); text-decoration: none; }
   .result-block:hover { text-decoration: underline; }
-  .result-gap { background: var(--tier-economy-soft); color: var(--stamp-green); border: none; box-shadow: none; }
+  .result-gap { background: var(--tier-economy-soft); color: var(--ink); border: none; box-shadow: none; }
   .result-stamps { margin: 8px 0 16px; font-variant-numeric: tabular-nums; }
   .result-stamps > :first-child { font-weight: 700; }
   .result-actions { margin-top: 14px; }
