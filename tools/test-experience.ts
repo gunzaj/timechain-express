@@ -10,6 +10,17 @@ import { launchBrowser, ROOT, startPreview } from './_preview';
 
 const visual = process.argv.includes('--visual');
 const update = process.argv.includes('--update');
+const capture = process.argv.includes('--capture');
+
+async function inspect(page: Page, name: string) {
+  await page.evaluate(() => document.fonts.ready);
+  const width = page.viewportSize()!.width;
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} overflow at ${width}`);
+  if (capture) {
+    await page.screenshot({ path: `test-results/${name}-${width}.png`, animations: 'disabled', fullPage: true });
+  }
+  await audit(page);
+}
 
 async function compare(page: Page, name: string) {
   const folder = resolve(ROOT, 'tests/visual');
@@ -52,7 +63,7 @@ async function main() {
   try {
     for (const width of [1280, 390]) {
       const context = await browser.newContext({
-        viewport: { width, height: width === 390 ? 844 : 900 },
+        viewport: { width, height: width === 390 ? 844 : 800 }, colorScheme: 'dark',
         timezoneId: 'UTC', reducedMotion: 'reduce', serviceWorkers: 'block',
       });
       const tx = Object.values(f.txs).find((t: any) =>
@@ -76,32 +87,45 @@ async function main() {
       if (width === 390) await page.addInitScript(() => localStorage.setItem('pp.theme', 'midnight'));
       await page.clock.setFixedTime(new Date('2026-12-19T12:00:00Z'));
       await page.goto(preview.url);
-      await page.waitForSelector('.planner .saving');
+      await page.waitForSelector('.parcel-pass .primary');
       await page.waitForSelector('.truck-scene .parcel-link');
       await page.waitForSelector('.live-dot.live');
       await page.evaluate(() => document.fonts.ready);
       const elapsed = await page.evaluate(() => performance.now());
       console.log(`${width}px: interactive Depot with fixture data in ${Math.round(elapsed)}ms`);
       assert(elapsed < 3000, 'Fixture Depot took over three seconds');
-      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      assert.equal(await page.evaluate(() => localStorage.getItem('pp.theme')), 'paper');
+      assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(247, 243, 232)');
+      const truck = await page.locator('.main .truck-svg').boundingBox();
+      assert(truck && Math.abs(truck.x + truck.width / 2 - width / 2) < 3);
+      const cargo = page.locator('.parcel-link');
+      assert(await cargo.count() > 1 && await cargo.count() <= (width === 390 ? 48 : 110));
+      await page.waitForSelector('.hatch-pile');
       if (visual) await compare(page, `depot-${width}`);
-      await audit(page);
+      await inspect(page, 'depot');
+      const next = page.locator('.parcel-link:not([aria-current])').first();
+      const href = await next.getAttribute('href');
+      await next.press('Enter');
+      await page.locator(`.parcel-pass a[href="${href}"]`).waitFor();
+      const slider = page.getByRole('slider');
+      await slider.press('End');
+      await page.locator('.filters button[aria-pressed=true]').filter({ hasText: 'Rushed' }).waitFor();
+      assert(await page.locator('.parcel-link.dim').count() > 0);
+      await page.locator('.filters button').first().click();
+      assert.equal(await page.locator('.parcel-link.dim').count(), 0);
+      await page.locator('.next button').click();
+      await page.waitForSelector('.next .summary');
+      await page.locator('.next button').click();
       await page.locator('.icon-btn').click();
       await page.locator('.settings-panel strong').filter({ hasText: '$100,000' }).waitFor();
       await page.getByRole('button', { name: '€ EUR' }).click();
       await page.locator('.settings-panel strong').filter({ hasText: '€90,000' }).waitFor();
       await page.locator('.settings-close').click();
-      await page.locator('#fee-size').fill('200');
-      assert.match(await page.locator('.tier dd').first().innerText(), /€0\.72[\s\S]*800/);
-      await page.locator('#fee-size').fill('0');
-      await page.waitForSelector('#fee-error');
+      await slider.press('End');
+      await page.getByText(/€2\.52 for a normal payment/).waitFor();
       await page.locator('.learn-toggle').click();
       await page.waitForSelector('.learn details[open] p');
-      await page.locator('.depot-road button[aria-haspopup]').click();
-      await page.waitForSelector('.depot-road dialog[open] svg');
-      await page.keyboard.press('Escape');
-      await page.waitForSelector('.depot-road dialog', { state: 'hidden' });
-      const searchId = width === 390 ? '#tracking-id' : '#site-search';
+      const searchId = '#site-search';
       await page.locator(searchId).fill(tx.txid);
       await page.locator(searchId).press('Enter');
       await page.waitForSelector('.learn details[open] p');
@@ -111,24 +135,41 @@ async function main() {
       // Reconnect triggers a fresh status request within the transaction cache TTL.
       await page.evaluate(() => window.dispatchEvent(new Event('online')));
       await page.waitForSelector('.journey-step.done:first-child');
+      await inspect(page, 'parcel');
       await page.locator('.brand').click();
       await page.waitForSelector('.saved-parcels a');
       await page.reload();
       await page.waitForSelector('.saved-parcels a');
-      await page.locator('.tier dd').first().filter({ hasText: '€0.50' }).waitFor();
+      await page.getByText(/€0\.25 for a normal payment/).waitFor();
       await page.getByRole('button', { name: /^Remove parcel/ }).click();
       await page.waitForSelector('.saved-parcels', { state: 'detached' });
-      await page.goto(`${preview.url}#/find?ts=${f.blocks[0].timestamp}&tz=UTC&name=Birthday`);
+      await page.goto(`${preview.url}#/address`);
+      await page.waitForSelector('.examples a');
+      await inspect(page, 'addresses');
+      await page.goto(`${preview.url}#/story`);
+      await page.waitForSelector('.story-card');
+      await inspect(page, 'milestones');
+      await page.goto(`${preview.url}#/find?ts=${f.blocks[0].timestamp}&tz=UTC&name=${'W'.repeat(40)}`);
       await page.waitForSelector('.snapshot');
       await page.locator('.snapshot').getByText('≈ €55,000').waitFor();
       await page.locator('.icon-btn').click();
       await page.getByRole('button', { name: '£ GBP' }).click();
       await page.locator('.settings-close').click();
       await page.locator('.snapshot').getByText('≈ £50,000').waitFor();
-      const download = page.waitForEvent('download');
-      await page.getByRole('button', { name: /Download ticket/ }).click();
-      const ticket = PNG.sync.read(readFileSync(await (await download).path()));
-      assert.deepEqual([ticket.width, ticket.height], [900, 1200]);
+      await page.waitForSelector('.downloads button:enabled');
+      for (const theme of ['parchment', 'airmail', 'sunny']) {
+        await page.locator(`.themes label:has(input[value="${theme}"])`).click();
+        await inspect(page, theme);
+      }
+      for (const [format, w, h] of [['Portrait', 900, 1200], ['Landscape', 1200, 675]] as const) {
+        if (format === 'Landscape') await page.locator('.show-price input').uncheck();
+        const download = page.waitForEvent('download');
+        await page.getByRole('button', { name: new RegExp(`Download ${format}`, 'i') }).click();
+        const bytes = readFileSync(await (await download).path());
+        const ticket = PNG.sync.read(bytes);
+        assert.deepEqual([ticket.width, ticket.height], [w, h]);
+        if (capture) writeFileSync(`test-results/${format}-${width}.png`, bytes);
+      }
       assert.deepEqual(errors, []);
       assert.deepEqual(unhandled, []);
       await context.close();
