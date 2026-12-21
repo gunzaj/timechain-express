@@ -2,22 +2,13 @@
   import { onDestroy, onMount } from 'svelte';
   import { COPY } from '../lib/copy';
   import { settings, updateSetting } from '../lib/store';
-  import { CURRENCIES, SYMBOLS, type Theme } from '../lib/config';
+  import { CURRENCIES, SYMBOLS } from '../lib/config';
   import { formatFiat } from '../lib/format';
   import { live } from '../lib/live';
   import Icon from './Icon.svelte';
 
   export let onclose: () => void;
   const liveState = live.state;
-
-  const themeChoices: Array<{ id: Theme; label: string }> = [
-    { id: 'paper', label: COPY.settings.themePaper },
-    { id: 'mint', label: COPY.settings.themeMint },
-    { id: 'sky', label: COPY.settings.themeSky },
-    { id: 'peach', label: COPY.settings.themePeach },
-    { id: 'lilac', label: COPY.settings.themeLilac },
-    { id: 'midnight', label: COPY.settings.themeMidnight },
-  ];
 
   let panelEl: HTMLDivElement | null = null;
   let previousFocus: HTMLElement | null = null;
@@ -104,22 +95,15 @@
     </div>
 
     <div class="settings-row">
-      <span class="settings-label"><Icon name="palette" size={16} /> {COPY.settings.themeLabel}</span>
-      <div class="segmented theme-segmented" role="group" aria-label={COPY.settings.themeLabel}>
-        {#each themeChoices as t (t.id)}
-          <button
-            type="button"
-            class="theme-choice"
-            data-theme-choice={t.id}
-            aria-pressed={$settings.theme === t.id}
-            on:click={() => updateSetting('theme', t.id)}
-          >
-            <span class="theme-dot" aria-hidden="true"></span>
-            <span class="theme-name">{t.label}</span>
-          </button>
-        {/each}
+      <span class="settings-label"><Icon name="truck" size={16} /> {COPY.settings.example}</span>
+      <div class="segmented" role="group" aria-label={COPY.settings.example}>
+        <button type="button" aria-pressed={$liveState.exampleMode} on:click={() => live.enterExampleMode()}>
+          {COPY.settings.soundOn}
+        </button>
+        <button type="button" aria-pressed={!$liveState.exampleMode} on:click={() => { if ($liveState.exampleMode) live.retryLive(); }}>
+          {COPY.settings.soundOff}
+        </button>
       </div>
-      <p class="hint">{COPY.settings.themeHint}</p>
     </div>
 
     <div class="settings-row">

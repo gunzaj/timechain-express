@@ -59,10 +59,12 @@ export function loadSettings(): Settings {
   const sound = safeGet(STORAGE_KEYS.sound);
   if (sound === '1' || sound === 'true') s.sound = true;
   const theme = safeGet(STORAGE_KEYS.theme);
-  if (THEMES.includes(theme as Theme)) s.theme = theme as Theme;
+  s.theme = THEMES.find(t => t === theme) ?? 'paper';
   return s;
 }
 
+// Current inspection stays local to this tab and is never persisted.
+export const selectedParcel = writable('');
 export const settings = writable<Settings>(loadSettings());
 
 settings.subscribe((s) => {

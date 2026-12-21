@@ -42,14 +42,15 @@ export const STORAGE_KEYS = {
 
 export type Units = 'btc' | 'sats';
 export type TokensSetting = 'show' | 'collapse' | 'hide';
-export type Theme = 'paper' | 'mint' | 'sky' | 'peach' | 'lilac' | 'midnight';
-export const THEMES: readonly Theme[] = ['paper', 'mint', 'sky', 'peach', 'lilac', 'midnight'];
+export type Theme = 'paper';
+export const THEMES: readonly Theme[] = ['paper'];
 export type Tier = 'cheap' | 'normal' | 'rushed';
+export const SAMPLE_PARCEL = '034077c91b1c1d7c73e59331144ed058eafdb06cba1dea23efea997ccf57f0b9';
 
 export const TIER_SHADES: Record<Tier, { fill: string; edge: string }> = {
-  cheap: { fill: '#EBD6B2', edge: '#C9A56E' },
-  normal: { fill: '#D6A965', edge: '#AE7D3E' },
-  rushed: { fill: '#B8742F', edge: '#8A5018' },
+  cheap: { fill: '#6EA179', edge: '#2C2621' },
+  normal: { fill: '#E5B96B', edge: '#2C2621' },
+  rushed: { fill: '#C9533B', edge: '#2C2621' },
 };
 
 export const SENTENCE_COLOURS = {

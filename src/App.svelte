@@ -3,12 +3,12 @@
   import { COPY, fillCopy } from './lib/copy';
   import { formatFiat, formatInt, shortId } from './lib/format';
   import { live } from './lib/live';
-  import { isPhone } from './lib/phone';
   import { route } from './lib/router';
   import { installGestureUnlock } from './lib/sound';
-  import { exampleMode, gateInfo, settings, watchGate } from './lib/store';
+  import { exampleMode, gateInfo, selectedParcel, settings, watchGate } from './lib/store';
   import { applyTheme } from './lib/theme';
-  import { tracking } from './lib/tracking';
+  import { pins, tracking } from './lib/tracking';
+  import { SAMPLE_PARCEL } from './lib/config';
   import type { Route } from './lib/router';
 
   import ExampleBanner from './components/ExampleBanner.svelte';
@@ -84,21 +84,14 @@
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
-  const desktopNav: Array<{ name: string; label: string; key: string }> = [
-    { name: 'depot', label: COPY.nav.depot, key: 'depot' },
-    { name: 'convoy', label: COPY.nav.convoy, key: 'convoy' },
-    { name: 'find', label: COPY.nav.findDesktop, key: 'find' },
-    { name: 'story', label: COPY.nav.storyDesktop, key: 'story' },
-    { name: 'types', label: COPY.nav.types, key: 'types' },
-    { name: 'about', label: COPY.nav.about, key: 'about' },
-  ];
-
-  const phoneTabs: Array<{ name: string; label: string; icon: string; key: string }> = [
-    { name: 'depot', label: COPY.nav.depot, icon: 'depot', key: 'depot' },
-    { name: 'convoy', label: COPY.nav.convoy, icon: 'truck', key: 'convoy' },
-    { name: 'find', label: COPY.nav.findPhone, icon: 'clock', key: 'find' },
-    { name: 'story', label: COPY.nav.storyPhone, icon: 'story', key: 'story' },
-    { name: 'types', label: COPY.nav.types, icon: 'types', key: 'types' },
+  $: if ($route.name === 'tx' && /^[\da-f]{64}$/.test($route.txid)) selectedParcel.set($route.txid);
+  $: activeTab = $route.name === 'wallet' ? 'address' : $route.name;
+  $: desktopNav = [
+    { name: 'depot', label: COPY.nav.depot, href: '#/' },
+    { name: 'tx', label: COPY.nav.parcel, href: `#/tx/${$selectedParcel || $pins[0] || SAMPLE_PARCEL}` },
+    { name: 'address', label: COPY.nav.addresses, href: activeTab === 'address' ? window.location.hash : '#/address' },
+    { name: 'find', label: COPY.nav.findDesktop, href: '#/find' },
+    { name: 'story', label: COPY.nav.storyDesktop, href: '#/story' },
   ];
 
   $: pageTitle = (() => {
@@ -172,45 +165,45 @@
 <header class="site-header">
   <div class="header-inner">
     <a class="brand" href="#/">
-      <span class="brand-mark" aria-hidden="true"><Icon name="truck" size={26} /></span>
-      <span class="brand-text">
-        <span class="brand-name">{COPY.header.brandName}</span>
-        <span class="brand-tagline">{COPY.header.tagline}</span>
-      </span>
+      <svg width="47" height="36" viewBox="0 0 52 38" aria-hidden="true" fill="var(--orange)" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 14h6M1 19h5M4 24h4"/>
+        <rect x="10" y="5" width="24" height="23" rx="3"/>
+        <path d="M34 11h7q3 0 4 4l4 8v5H34z"/>
+        <path d="M38 14h4l3 7h-7z" fill="var(--paper-white)"/>
+        <path d="M16 16h12m-5-5 5 5-5 5" stroke="var(--paper-white)" stroke-width="3" fill="none"/>
+        <g fill="var(--paper)" stroke-width="3"><circle cx="17" cy="29" r="4"/><circle cx="41" cy="29" r="4"/></g>
+      </svg>
+      <span class="brand-name">{COPY.header.brandName}</span>
     </a>
 
-    {#if !$isPhone}
-      <div class="header-search">
-        <SearchBox inputId="site-search" compact />
-      </div>
-    {/if}
-
-    {#if !$isPhone}
+    <div class="header-search">
+      <SearchBox inputId="site-search" compact />
+    </div>
       <nav class="desktop-nav" aria-label={COPY.common.mainNav}>
         {#each desktopNav as item (item.name)}
           <a
             class="nav-link"
-            class:active={$route.name === item.name}
-            aria-current={$route.name === item.name ? 'page' : undefined}
-            href={`#/${item.name === 'depot' ? '' : item.name}`}
+            class:active={activeTab === item.name}
+            aria-current={activeTab === item.name ? 'page' : undefined}
+            href={item.href}
           >
             {item.label}
           </a>
         {/each}
       </nav>
-    {/if}
 
     <div class="header-tools">
+      <span class="live-wrap" role="status" title={liveAria} aria-label={liveAria}>
+        <span class="live-dot {liveDotClass}" aria-hidden="true"></span>
       {#if $liveState.price != null && !$liveState.exampleMode}
         <span class="price-chip" title={$liveState.priceSource === 'coingecko' ? COPY.footer.priceFromCoingecko : undefined}>
           {#key $liveState.price}
-            <span class="num-tick">{fillCopy(COPY.header.priceChip, { price: formatFiat($liveState.price) })}</span>
+            <span class="num-tick">{formatFiat($liveState.price)}</span>
           {/key}
         </span>
-      {/if}
-      <span class="live-wrap" role="status" title={liveAria} aria-label={liveAria}>
-        <span class="live-dot {liveDotClass}" aria-hidden="true"></span>
+      {:else}
         <span class="live-text">{liveLabel}</span>
+      {/if}
       </span>
       <button
         class="icon-btn"
@@ -220,7 +213,6 @@
         on:click={() => (settingsOpen = !settingsOpen)}
       >
         <Icon name="settings" size={20} />
-        <span class="settings-btn-label">{COPY.nav.settings}</span>
       </button>
     </div>
   </div>
@@ -233,7 +225,7 @@
   <ExampleBanner />
 {/if}
 
-<main class="site-main" id="main" tabindex="-1">
+<main class="site-main" class:depot-main={$route.name === 'depot'} id="main" tabindex="-1">
   {#key routeKey}
     <div class="route-view" tabindex="-1" use:focusRoute>
       {#if $route.name === 'depot'}
@@ -275,23 +267,6 @@
 </main>
 
 <Footer />
-
-{#if $isPhone}
-  <nav class="bottom-tabs" aria-label={COPY.common.mainNav}>
-    {#each phoneTabs as tab (tab.name)}
-      <a
-        class="tab"
-        class:active={$route.name === tab.name}
-        aria-current={$route.name === tab.name ? 'page' : undefined}
-        href={`#/${tab.name === 'depot' ? '' : tab.name}`}
-        on:click={() => { if ($route.name === tab.name) window.scrollTo({ top: 0 }); }}
-      >
-        <span class="tab-icon" aria-hidden="true"><Icon name={tab.icon} size={20} /></span>
-        <span>{tab.label}</span>
-      </a>
-    {/each}
-  </nav>
-{/if}
 
 <Toast />
 
