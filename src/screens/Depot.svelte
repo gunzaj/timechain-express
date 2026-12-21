@@ -252,7 +252,7 @@
   }
   @media (max-width: 639px) {
     .filters { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
-    .filters button { flex-wrap: wrap; gap: 2px 6px; padding: 6px; }
+    .filters button { min-height: 48px; flex-wrap: wrap; gap: 2px 6px; padding: 6px; }
     .filters span { width: 100%; }
     .switch button { min-height: 42px; }
     .workspace { width: calc(100% - 28px); }

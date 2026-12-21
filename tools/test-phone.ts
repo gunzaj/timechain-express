@@ -207,7 +207,8 @@ async function main(): Promise<void> {
               width: svg.width, height: svg.height, center: (svg.left + svg.right) / 2,
               scrollable: getComputedStyle(road).overflowX === 'auto' &&
                 road.scrollLeft > 0 && road.scrollLeft + road.clientWidth < road.scrollWidth &&
-                getComputedStyle(road).scrollSnapType === 'x proximity',
+                // Chromium may omit the initial strictness value, proximity.
+                ['x', 'x proximity'].includes(getComputedStyle(road).scrollSnapType),
               aboveFold: svg.top >= 0 && svg.bottom < innerHeight,
               ordered: headline.getBoundingClientRect().bottom <= svg.top + 1 && svg.bottom <= pass.top && pass.bottom <= meter.top + 1,
               headline: headline.textContent, font: getComputedStyle(headline).fontFamily,

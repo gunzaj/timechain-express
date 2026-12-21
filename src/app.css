@@ -3055,8 +3055,9 @@ a.neighbour:hover {
 }
 
 @media (max-width: 640px) {
-  .truck-scene.vertical {
-    max-height: min(48vh, 420px);
+  .card:has(> .truck-scene.vertical) {
+    margin-inline: -8px;
+    padding-inline: 4px;
   }
   body {
     font-size: 16px;
