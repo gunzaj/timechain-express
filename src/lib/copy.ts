@@ -899,3 +899,27 @@ export type Copy = typeof COPY;
 export function fillCopy(template: string, vars: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
 }
+
+export const parcelPassCopy = {
+  title: 'Parcel pass',
+  fee: 'Fee paid',
+  rate: 'Fee rate',
+  size: 'Parcel size',
+  vbytes: '{size} vB',
+  tiers: { cheap: 'Economical', normal: 'Normal', rushed: 'Rushed' },
+  truck: 'Truck #{height}',
+  waiting: 'At the depot',
+  moving: 'On the road',
+  progress: '{n}/6',
+  inspect: 'Inspect full parcel →',
+  copyLink: 'Copy link',
+  copyFailed: 'Clipboard unavailable. Select the text to copy it.',
+  replaceable: 'RBF',
+  settled: 'Settled',
+  flow: 'Parcel route',
+  from: 'From',
+  to: 'To',
+  parcel: 'Parcel',
+  change: 'Possible change',
+  data: 'Data',
+} as const;
