@@ -72,6 +72,11 @@
       {/each}
       <path fill="url(#courier-paint)" d="M418 193V65Q418 42 437 42H477Q494 42 501 59L520 106L540 112Q551 116 551 130V193Z" />
       <path d="M425 56Q427 48 440 48H477" stroke="var(--sun)" fill="none" stroke-width="4"/>
+      <g class="sparkles" fill="var(--sun)">
+        {#each [[447, 22], [474, 12], [501, 28]] as [x, y]}
+          <path d="M{x} {y - 11}l3 8 7 3-7 3-3 8-3-8-7-3 7-3Z"/>
+        {/each}
+      </g>
       <path d="M429 105V68Q429 58 438 58H477Q485 58 490 69L505 105Z" fill="var(--paper-card)"/>
       <path d="M436 99L457 64H467L446 99ZM451 99L472 64H477L456 99Z" stroke="none" fill="var(--hill-far)"/>
       <path d="M478 58L489 105M496 99L516 93" fill="none"/>
@@ -158,12 +163,20 @@
 
 <style>
   .vehicle { position:relative; width:100%; }
+  .sparkles { display:none; }
+  :global(.truck-scene.gold) .sparkles { display:inline; }
   @media (prefers-reduced-motion:no-preference) {
+    :global(.truck-scene.gold) .sparkles path {
+      transform-box:fill-box; transform-origin:center; animation:shine .6s ease-out backwards;
+    }
+    .sparkles path:nth-child(2) { animation-delay:.12s; }
+    .sparkles path:nth-child(3) { animation-delay:.24s; }
     :global(.truck-anim:is(.leaving,.entering)) .wheel {
       transform-box:fill-box; transform-origin:center; animation:spin-wheel .55s linear infinite;
     }
   }
   @keyframes spin-wheel { to { transform:rotate(360deg); } }
+  @keyframes shine { from { transform:scale(0) rotate(-90deg); } 70% { transform:scale(1.25); } }
   svg.truck-svg { display:block; width:100%; height:auto; filter:none; }
   text { stroke:none; fill:var(--ink); text-anchor:middle; }
   .dim { opacity:.22; }

@@ -11,6 +11,8 @@
   import { blockDriver, blockVSizeOf } from '../lib/view';
   import TruckSVG from './TruckSVG.svelte';
   import RoadSurprise from './RoadSurprise.svelte';
+  import DepotCelebration from './DepotCelebration.svelte';
+  import { goldPaint, goldUnlocked, togglePaint } from '../lib/store';
 
   export let block: Block | null = null;
   export let parcels: TruckParcel[] = [];
@@ -126,6 +128,7 @@
         <path d="M236 84q10 -3 17 7q1 -11 13 -14M272 66q6 -2 11 5q2 -8 10 -9M1074 74q8 -3 16 5q1 -8 11 -11" fill="none"/>
       </svg>
       <div class="paving"></div>
+      <DepotCelebration />
       <RoadSurprise kind="shades" />
       <div class="station">
         <svg viewBox="0 0 210 186" aria-hidden="true" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
@@ -175,14 +178,17 @@
           {:else}{loading ? ROAD.loading : ROAD.missing}{/if}
         </h1>
         <p>{subtitle}</p>
-        <div class="truck-scene truck-anim {motion}">
+        <div class="truck-scene truck-anim {motion}" class:gold={$goldPaint}>
           {#if motion === 'leaving'}
             <div class="exhaust" aria-hidden="true"><span></span><span></span><span></span></div>
           {/if}
           <TruckSVG parcels={stage.parcels} nTx={stage.block?.tx_count ?? 0} blockVSize={blockVSizeOf(stage.block)} {marketM}
             {selectedTxid} {activeTier} {onselect} loading={stage.loading} interactive={motion !== 'leaving'} maxParcels={$isPhone ? 48 : 110}
             ariaLabel={height == null ? ROAD.title : title(height)}/>
-          {#if motion === 'idle'}<RoadSurprise kind="wave" />{/if}
+          {#if motion === 'idle'}
+            <RoadSurprise kind="wave" />
+            <RoadSurprise kind="horn" />
+          {/if}
         </div>
       </div>
       <div class="convoy">
@@ -196,6 +202,14 @@
         {/each}
       </div>
     </div>
+  </div>
+  <div role="status">
+    {#if $goldUnlocked}
+      <div class="reward">
+        <strong>{ROAD.gold}</strong>
+        <button type="button" aria-pressed={$goldPaint} onclick={togglePaint}>{ROAD.paint}</button>
+      </div>
+    {/if}
   </div>
   {#if parcels.length && block && block.tx_count > 1}
     <p class="prompt">{$isPhone ? ROAD.mobilePrompt : ROAD.prompt}</p>
@@ -254,6 +268,13 @@
   }
   .prompt { margin:10px auto 0; font-size:14px; }
   .truck-anim { position:relative; }
+  .gold { --orange: var(--tier-normal); --orange-light: var(--sun); }
+  .reward { display:flex; align-items:center; justify-content:center; gap:12px; margin-top:10px; }
+  .reward button {
+    background:var(--paper-card); color:var(--ink); border:2px solid var(--ink); border-radius:24px;
+    padding:6px 14px; min-height:44px; cursor:pointer; font-weight:700;
+  }
+  .reward button[aria-pressed=true] { background:var(--sun); box-shadow:0 2px var(--ink); }
   .exhaust { position:absolute; bottom:12%; left:1%; }
   .exhaust span {
     position:absolute; width:12px; height:12px; border:1px solid var(--ink-soft);

@@ -38,6 +38,8 @@ export const STORAGE_KEYS = {
   theme: 'pp.theme',
   market: 'pp.market',
   moments: 'pp.moments',
+  discoveries: 'pp.discoveries',
+  paint: 'pp.paint',
 } as const;
 
 export type Units = 'btc' | 'sats';

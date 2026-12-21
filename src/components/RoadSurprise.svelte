@@ -1,22 +1,29 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { ROAD } from '../lib/roadCopy';
+  import { discover, type Surprise } from '../lib/store';
+  import { honk } from '../lib/sound';
 
-  export let kind: 'wave' | 'cat' | 'shades';
+  export let kind: Surprise;
   let visible = false;
   let timer: ReturnType<typeof setTimeout>;
-  function reveal() {
+  function reveal(activate = false) {
+    if (kind === 'horn') {
+      if (!activate || visible) return;
+      honk();
+    }
+    discover(kind);
     clearTimeout(timer);
     visible = true;
-    timer = setTimeout(() => visible = false, 2800);
+    timer = setTimeout(() => visible = false, kind === 'horn' ? 480 : 2800);
   }
   onDestroy(() => clearTimeout(timer));
 </script>
 
-<button type="button" class={kind} aria-label={ROAD[kind]} onclick={reveal}
+<button type="button" class={kind} aria-label={ROAD[kind]} onclick={() => reveal(true)}
   onpointerenter={event => { if (event.pointerType === 'mouse') reveal(); }}
   onpointerleave={event => { if (event.pointerType === 'mouse') visible = false; }}
-  onfocus={reveal} onblur={() => visible = false}>
+  onfocus={() => reveal()} onblur={() => visible = false}>
   {#if visible}
     <svg aria-hidden="true" viewBox={kind === 'wave' ? '420 45 90 65' : kind === 'cat' ? '90 94 90 80' : '0 0 80 80'}
       fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -42,6 +49,11 @@
           <path d="M135 140q-4 7-8 2m8-2q4 7 8 2m-23-2-13-3m13 7-12 2m41-6 13-3m-13 7 12 2"/>
           <path d="M114 155q0-10 8-9t6 10q-7 6-14-1Zm27 1q-1-10 7-10t7 9q-7 6-14 1Z" fill="var(--paper-card)"/>
         </g>
+      {:else if kind === 'horn'}
+        <g class="beep" stroke-width="4">
+          <path d="M47 29l10-9m-7 20h14m-17 11 10 9"/>
+          <path d="M17 40h16" stroke="var(--paper-white)" stroke-width="7"/>
+        </g>
       {:else}
         <g class="glasses">
           <path d="M11 31h24q1 16-12 16T11 31Zm34 0h24q0 16-12 16T45 31Z" fill="var(--ink)"/>
@@ -62,13 +74,16 @@
   svg { display: block; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
   /* Match the truck, station and sky view boxes, including the 40px road inset. */
   .wave { left: 75%; top: 19.07%; width: 16.07%; height: 27.54%; }
+  .horn { right: -1%; top: 70.5%; transform: translateY(-50%); width: 10%; min-width: 44px; aspect-ratio: 1; }
   .cat { left: 42.86%; top: 50.54%; width: 42.86%; height: 43.01%; }
   .shades { left: 90.28%; top: calc((100% - 40px) / 14); width: 5.56%; height: calc((100% - 40px) * 8 / 35); }
   @media (prefers-reduced-motion: no-preference) {
     .pop { animation: peek .23s ease-out; }
     .hand { transform-origin: 437px 99px; animation: hello .32s .18s ease-in-out 6 alternate; }
     .glasses { animation: slide .42s ease-out; }
+    .beep { animation: toot .2s ease-out 2; }
   }
+  @keyframes toot { from { transform: translateX(-5px); opacity: .4; } }
   @keyframes peek { from { opacity: 0; transform: translateY(10px); } }
   @keyframes hello { from { transform: rotate(-27deg); } to { transform: rotate(12deg); } }
   @keyframes slide {

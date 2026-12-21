@@ -51,21 +51,34 @@ export function audioUnlocked(): boolean {
 
 /** Play the three-note chime. Returns true when it was actually played. */
 export function playChime(): boolean {
+  return playNotes([
+    { freq: 587.33, at: 0.0, dur: 0.13 },
+    { freq: 739.99, at: 0.13, dur: 0.13 },
+    { freq: 880.0, at: 0.26, dur: 0.2 },
+  ], 'sine');
+}
+
+/** Only called by explicit headlight activation, never by hover or a live event. */
+export function honk() {
+  markUserGesture();
+  return playNotes([
+    { freq: 330, at: 0, dur: .17 },
+    { freq: 415, at: 0, dur: .17 },
+    { freq: 494, at: .19, dur: .22 },
+  ], 'triangle');
+}
+
+function playNotes(notes: { freq: number; at: number; dur: number }[], type: OscillatorType) {
   if (!gestureSeen) return false;
   const ctx = getCtx();
   if (!ctx) return false;
   try {
     if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
     const start = ctx.currentTime + 0.02;
-    const notes = [
-      { freq: 587.33, at: 0.0, dur: 0.13 },
-      { freq: 739.99, at: 0.13, dur: 0.13 },
-      { freq: 880.0, at: 0.26, dur: 0.2 },
-    ];
     for (const n of notes) {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'sine';
+      osc.type = type;
       osc.frequency.setValueAtTime(n.freq, start + n.at);
       gain.gain.setValueAtTime(0.0001, start + n.at);
       gain.gain.exponentialRampToValueAtTime(0.12, start + n.at + 0.02);

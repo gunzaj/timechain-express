@@ -82,6 +82,30 @@ export function updateSetting<K extends keyof Settings>(key: K, value: Settings[
   settings.update((s) => ({ ...s, [key]: value }));
 }
 
+const surprises = ['wave', 'cat', 'shades', 'horn'] as const;
+export type Surprise = typeof surprises[number];
+const found = new Set((safeGet(STORAGE_KEYS.discoveries) ?? '').split(',').filter(Boolean));
+const completed = () => surprises.every(kind => found.has(kind));
+export const goldUnlocked = writable(completed());
+export const goldPaint = writable(completed() && safeGet(STORAGE_KEYS.paint) !== 'orange');
+
+export function discover(kind: Surprise) {
+  if (found.has(kind)) return;
+  found.add(kind);
+  safeSet(STORAGE_KEYS.discoveries, [...found].join(','));
+  if (completed()) {
+    goldUnlocked.set(true);
+    goldPaint.set(true);
+  }
+}
+
+export function togglePaint() {
+  goldPaint.update(gold => {
+    safeSet(STORAGE_KEYS.paint, gold ? 'orange' : 'gold');
+    return !gold;
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Relative fee market (section 6A)
 // ---------------------------------------------------------------------------
