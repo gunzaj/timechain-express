@@ -79,7 +79,7 @@
     try {
       const source = await getSource();
       const lookup = async (addr: string) => {
-        for (;;) {
+        for (let attempt = 0; ; attempt++) {
           if (seq !== loadSeq || stopRequested) throw new Error('stopped');
           try {
             const info = await source.getAddress(addr);
@@ -88,6 +88,10 @@
           } catch (err) {
             if (isRateLimited(err)) {
               await sleep(Math.max(500, err.remainingMs + 200));
+              continue;
+            }
+            if (attempt < 3) {
+              await sleep(400 * (attempt + 1));
               continue;
             }
             throw err;

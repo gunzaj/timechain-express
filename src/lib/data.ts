@@ -444,12 +444,15 @@ export class MempoolSource implements DataSource {
   private wsUrl: string;
   private http: HttpClient;
   private cgHttp: HttpClient;
+  private esploraHttp: HttpClient;
   private fetchImpl: typeof fetch;
   private WebSocketImpl: typeof WebSocket | undefined;
+  /** After mempool.space refuses an address lookup, keep using Esplora for later ones. */
+  private addressFallback = false;
 
   constructor(opts: MempoolSourceOptions = {}) {
     this.base = opts.baseUrl ?? API_BASE;
-    this.esploraBase = opts.esploraBaseUrl ?? API_BASE;
+    this.esploraBase = opts.esploraBaseUrl ?? ESPLORA_BASE;
     this.coingeckoBase = opts.coingeckoBaseUrl ?? COINGECKO_BASE;
     this.wsUrl = opts.wsUrl ?? WS_URL;
     this.gate = opts.gate ?? new RateGate();
@@ -459,6 +462,39 @@ export class MempoolSource implements DataSource {
     // CoinGecko is a separate host: its 429s must not pause mempool.space, and a
     // mempool pause must not block the named price fallback.
     this.cgHttp = new HttpClient({ fetchImpl: this.fetchImpl, gate: null, timeoutMs: opts.timeoutMs });
+    // Address scans can trip mempool.space rate limits. A browser often sees that
+    // 429 as a CORS failure, so Esplora lookups must ignore the mempool pause.
+    this.esploraHttp = new HttpClient({ fetchImpl: this.fetchImpl, gate: null, timeoutMs: opts.timeoutMs });
+  }
+
+  /**
+   * Address APIs share the same shape on mempool.space and Blockstream Esplora.
+   * Prefer mempool, then fall back when it errors, times out, or rate-limits.
+   */
+  private async addressJson<T>(path: string): Promise<T> {
+    const fromMempool = () => this.http.json<T>(`${this.base}${path}`);
+    const fromEsplora = () => this.esploraHttp.json<T>(`${this.esploraBase}${path}`);
+    if (!this.addressFallback && !this.gate.isPaused()) {
+      try {
+        return await fromMempool();
+      } catch {
+        this.addressFallback = true;
+      }
+    }
+    try {
+      return await fromEsplora();
+    } catch (fallbackErr) {
+      if (!this.gate.isPaused()) {
+        try {
+          const raw = await fromMempool();
+          this.addressFallback = false;
+          return raw;
+        } catch {
+          this.addressFallback = true;
+        }
+      }
+      throw fallbackErr;
+    }
   }
 
   async getTip(): Promise<Tip> {
@@ -531,7 +567,7 @@ export class MempoolSource implements DataSource {
   }
 
   async getAddress(addr: string): Promise<AddressInfo> {
-    const raw = await this.http.json<Record<string, unknown>>(`${this.base}/address/${encodeURIComponent(addr)}`);
+    const raw = await this.addressJson<Record<string, unknown>>(`/address/${encodeURIComponent(addr)}`);
     return normalizeAddressInfo(addr, raw);
   }
 
@@ -541,16 +577,16 @@ export class MempoolSource implements DataSource {
 
   async getAddressTxs(addr: string, afterTxid?: string): Promise<Tx[]> {
     const path = afterTxid
-      ? `${this.base}/address/${encodeURIComponent(addr)}/txs/chain/${encodeURIComponent(afterTxid)}`
-      : `${this.base}/address/${encodeURIComponent(addr)}/txs`;
-    const raw = await this.http.json<Tx[]>(path);
+      ? `/address/${encodeURIComponent(addr)}/txs/chain/${encodeURIComponent(afterTxid)}`
+      : `/address/${encodeURIComponent(addr)}/txs`;
+    const raw = await this.addressJson<Tx[]>(path);
     if (!Array.isArray(raw)) throw new HttpError(0, 'Unexpected address transactions response');
     return raw;
   }
 
   async getAddressUtxos(addr: string): Promise<AddressUtxoResult> {
     try {
-      const raw = await this.http.json<AddressUtxo[]>(`${this.base}/address/${encodeURIComponent(addr)}/utxo`);
+      const raw = await this.addressJson<AddressUtxo[]>(`/address/${encodeURIComponent(addr)}/utxo`);
       if (!Array.isArray(raw)) return { utxos: [], unavailable: true };
       return { utxos: raw, unavailable: false };
     } catch (err) {
