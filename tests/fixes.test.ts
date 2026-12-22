@@ -88,6 +88,59 @@ describe('historical price cache', () => {
   });
 });
 
+describe('address lookup fallback', () => {
+  const addr = 'bc1qm5x7w3cqz7whsq95wzq5ngmtvg2cvd2pfetuln';
+  const info = {
+    address: addr,
+    chain_stats: { funded_txo_count: 1, funded_txo_sum: 2238, spent_txo_count: 1, spent_txo_sum: 2238, tx_count: 2 },
+    mempool_stats: { funded_txo_count: 0, funded_txo_sum: 0, spent_txo_count: 0, spent_txo_sum: 0, tx_count: 0 },
+  };
+
+  it('uses Esplora when mempool.space fails the way a CORS-blocked 429 does', async () => {
+    const seen: string[] = [];
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input);
+      seen.push(url);
+      if (url.includes('mempool.space')) throw new TypeError('Failed to fetch');
+      if (url.includes('blockstream.info')) {
+        return new Response(JSON.stringify(info), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      return new Response('no', { status: 500 });
+    };
+    const source = new MempoolSource({
+      fetchImpl,
+      gate: new RateGate(),
+      baseUrl: 'https://mempool.space/api',
+      esploraBaseUrl: 'https://blockstream.info/api',
+    });
+    const first = await source.getAddress(addr);
+    expect(first.chain.txCount).toBe(2);
+    const second = await source.getAddress(addr);
+    expect(second.chain.fundedTxoSum).toBe(2238);
+    expect(seen.filter((url) => url.includes('mempool.space'))).toHaveLength(1);
+    expect(seen.filter((url) => url.includes('blockstream.info'))).toHaveLength(2);
+  });
+
+  it('keeps looking up addresses on Esplora while the mempool gate is paused', async () => {
+    const gate = new RateGate({ now: () => 1_000 });
+    gate.note429(null);
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes('mempool.space')) throw new Error('mempool should stay paused');
+      return new Response(JSON.stringify(info), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    const source = new MempoolSource({
+      fetchImpl,
+      gate,
+      baseUrl: 'https://mempool.space/api',
+      esploraBaseUrl: 'https://blockstream.info/api',
+    });
+    const result = await source.getAddress(addr);
+    expect(result.address).toBe(addr);
+    expect(gate.isPaused(1_000)).toBe(true);
+  });
+});
+
 describe('block summary fallback', () => {
   it('pages every transaction offset when /summary fails', async () => {
     const hash = 'ab'.repeat(32);

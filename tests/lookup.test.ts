@@ -6,6 +6,7 @@ import { deriveAddress, parseExtendedPublicKey, scanWallet } from '../src/lib/xp
 import type { AddressInfo } from '../src/lib/types';
 
 const XPUB = 'xpub661MyMwAqRbcFtXgS5sYJABqqG9YLmC4Q1Rdap9gSE8NqtwybGhePY2gZ29ESFjqJoCu1Rupje8YtGqsefD265TMg7usUDFdp6W1EGMcet8';
+const ZPUB = 'zpub6qxBaV9WeHUPGLQrod7af9QxuHstFSB7dy64dfXkW1zkxyCCt4YdBWY8irScCMLXRNDFUYAokZT2ZCK1aXM8GAvgLBaAGQYgr4wwkb3svyc';
 
 function emptyInfo(address: string): AddressInfo {
   return {
@@ -60,6 +61,14 @@ describe('wallet derivation', () => {
     expect(parsed?.prefix).toBe('xpub');
     expect(deriveAddress(parsed!, 'p2pkh', 0, 0).address).toBe('12CL4K2eVqj7hQTix7dM7CVHCkpP17Pry3');
     expect(deriveAddress(parsed!, 'p2wpkh', 0, 0).address).toBe('bc1qp5wfcq48h6d63wyy9qz0awtpfqwwv4sma86mhz');
+  });
+
+  it('scans a ZPUB as native SegWit only', () => {
+    const parsed = parseExtendedPublicKey(ZPUB);
+    expect(parsed?.prefix).toBe('zpub');
+    expect(parsed?.scripts).toEqual(['p2wpkh']);
+    expect(deriveAddress(parsed!, 'p2wpkh', 0, 0).address).toBe('bc1qm5x7w3cqz7whsq95wzq5ngmtvg2cvd2pfetuln');
+    expect(deriveAddress(parsed!, 'p2wpkh', 1, 0).address).toBe('bc1q8l79md7v9h22w69hk3h0f4ezp56k9qe8cs6wwt');
   });
 
   it('stops after the gap limit and totals used addresses', async () => {
