@@ -1,0 +1,27 @@
+{
+ "voice": "af_heart",
+ "lines": [
+  {"id":"hook1","speed":1.0,"text":"Ever opened a block explorer, and closed it again five seconds later?"},
+  {"id":"hook2","speed":1.12,"text":"Hashes. Merkle roots. Weight units. Virtual bytes."},
+  {"id":"hook3","speed":0.95,"text":"It's all there. But what does any of it mean?"},
+  {"id":"meet","speed":1.0,"text":"Meet Timechain Express! Bitcoin blocks, explained as delivery trucks."},
+  {"id":"parcel","speed":0.95,"text":"Here's how it works. Every transaction is a parcel."},
+  {"id":"truck","speed":0.95,"text":"Every block is a truck."},
+  {"id":"ten","speed":1.0,"text":"And about every ten minutes, a new one hits the road."},
+  {"id":"stamp1","speed":1.0,"text":"Once your parcel is loaded, it gets a stamp. Every truck that follows adds another."},
+  {"id":"stamp2","speed":0.95,"text":"Six stamps? Delivered!"},
+  {"id":"read","speed":1.0,"text":"So now, a block is something you can actually read."},
+  {"id":"full","speed":1.05,"text":"How full is it? What's on board? And who paid extra to get on first?"},
+  {"id":"tap","speed":1.0,"text":"Tap any parcel, and it tells you what happened. In plain English."},
+  {"id":"tidy","speed":0.95,"text":"Someone tidied up. They combined sixty small payments into one pile of thirteen thousand bitcoin."},
+  {"id":"kinds","speed":1.18,"text":"Payments, payouts, group mixes, even pictures. Twenty kinds of parcels, all explained."},
+  {"id":"fee","speed":1.1,"text":"And before you send, the Fee Oh Meter shows you what a fair fee looks like.","caption":"And before you send, the Fee-O-Meter shows you what a fair fee looks like."},
+  {"id":"tm1","speed":0.88,"text":"And then... there's the Time Machine."},
+  {"id":"tm2","speed":0.92,"text":"Pick any moment since Bitcoin began, and find the block that was mined closest to it."},
+  {"id":"pizza","speed":0.98,"text":"The day someone paid ten thousand bitcoin for two pizzas? Truck fifty-seven thousand and forty-three."},
+  {"id":"mia","speed":0.88,"text":"The minute your daughter was born? There's a truck for that, too."},
+  {"id":"no","speed":1.1,"text":"No account. No cookies. No ads."},
+  {"id":"sense","speed":0.95,"text":"Just Bitcoin, finally making sense."},
+  {"id":"end","speed":0.95,"text":"Time chain Express dot com. Go find your truck!","caption":"timechainexpress.com. Go find your truck!"}
+ ]
+}

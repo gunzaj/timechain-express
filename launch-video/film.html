@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Timechain Express launch film</title>
+<style>
+@font-face{font-family:Fraunces;src:url(../src/assets/fonts/fraunces-latin.woff2);font-weight:400 800}
+@font-face{font-family:Figtree;src:url(../src/assets/fonts/figtree.woff2);font-weight:400 800}
+@font-face{font-family:"JetBrains Mono";src:url(../src/assets/fonts/jetbrains.woff2);font-weight:400 700}
+:root{--paper:#F7F3E8;--paper-deep:#EFE9D8;--paper-card:#FCF9F2;--paper-white:#FFFDF8;--sky-top:#E6F0EC;--sky-mid:#EFF4EE;--hill-far:#DCE6D5;--hill-near:#C8D8BE;--road:#E7DEC9;--road-edge:#D5C8AD;--ink:#2C2621;--ink-soft:#5C534A;--ink-muted:#847A6F;--rule:rgba(44,38,33,.16);--rule-strong:rgba(44,38,33,.28);--orange:#E87A24;--orange-light:#F2993A;--sun:#F6D365;--teal:#3F7382;--tier-rushed:#C9533B;--terracotta:#C9533B;--tier-rushed-soft:#F6DDD6;--tier-normal:#E5B96B;--tier-normal-soft:#FBF0D9;--tier-economy:#6EA179;--tier-economy-soft:#E2EFE4;--tier-bundled:#DDD2BC;--font-head:Fraunces,serif;--font-mono:"JetBrains Mono",monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:var(--paper);color:var(--ink);font-family:Figtree,sans-serif}
+#stage{position:absolute;inset:0;overflow:hidden}
+.scene{position:absolute;inset:0;overflow:hidden;visibility:hidden}
+.abs{position:absolute}.c{position:absolute;left:0;width:1920px;text-align:center}
+.h{font-family:Fraunces,serif;font-weight:700;letter-spacing:-.03em;line-height:1.05}
+.mono{font-family:"JetBrains Mono",monospace}
+.w{display:inline-block;white-space:pre}
+.card{position:absolute;background:var(--paper-card);border:3px solid var(--ink);border-radius:14px;box-shadow:0 8px 0 rgba(44,38,33,.14)}
+.pill{position:absolute;background:var(--paper-card);border:3px solid var(--ink);border-radius:99px;box-shadow:0 5px 0 rgba(44,38,33,.16);font-weight:700;white-space:nowrap}
+svg{display:block;overflow:visible}
+svg.truck-svg text{stroke:none;fill:var(--ink);text-anchor:middle;font-family:Figtree}
+.sparkles{display:none}.parcel-rect{stroke-width:1}
+.rig svg,.station svg{width:100%}.rig text,.station text{text-anchor:middle;font:700 16px "JetBrains Mono";fill:var(--ink);stroke:none}
+.station text{font:800 17px Fraunces}
+.mark{background:linear-gradient(177deg,transparent 14%,rgba(246,211,101,.95) 21% 88%,transparent 95%) no-repeat 0 0/0% 100%;padding:0 .08em}
+img{display:block}
+svg.clock path{stroke:var(--ink);stroke-linecap:round;fill:none}
+.mk{background:linear-gradient(177deg,transparent 14%,rgba(246,211,101,.95) 21% 88%,transparent 95%)}
+.stamp{position:absolute;width:104px;height:104px;border-radius:50%;border:4px dashed var(--rule-strong)}
+.ink{position:absolute;width:104px;height:104px;border-radius:50%;border:3px solid #a42a20;background:radial-gradient(circle at 35% 28%,#e05248,#c9372c 62%,#b22c22);box-shadow:0 4px 0 rgba(120,30,22,.25),inset 0 0 0 4px rgba(255,255,255,.18)}
+</style></head><body><div id="stage"></div>
+<script src="node_modules/gsap/dist/gsap.min.js"></script><script src="data.js"></script><script src="film.js"></script></body></html>

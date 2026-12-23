@@ -1,0 +1,1 @@
+{ "name": "timechain-express-launch-video", "private": true, "type": "module", "dependencies": { "gsap": "^3.12.5" } }
