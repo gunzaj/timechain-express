@@ -106,6 +106,24 @@ async function main() {
       assert(await cargo.count() > 1 && await cargo.count() <= (width === 390 ? 48 : 110));
       await page.waitForSelector('.hatch-pile');
       if (visual) await compare(page, `depot-${width}`);
+      const parcel = cargo.nth(1);
+      if (width === 390) await parcel.tap();
+      else await parcel.hover();
+      const label = await page.locator('.truck-scene .tooltip').boundingBox();
+      const subtitle = await page.locator('.highway .main p').boundingBox();
+      const road = await page.locator('.highway .viewport').boundingBox();
+      assert(label && subtitle && road && label.y >= subtitle.y + subtitle.height, 'Parcel details cover the truck subtitle');
+      assert(label.y + label.height <= road.y + road.height, 'Parcel details are cut off by the road');
+      if (width === 1280) {
+        await page.setViewportSize({ width: 2560, height: 800 });
+        for (const hill of await page.locator('.sky .hill').all()) {
+          const box = await hill.boundingBox();
+          assert(box && box.x <= 0 && box.x + box.width >= 2560, 'Hills stop short of the window edge');
+        }
+        await page.setViewportSize({ width, height: 800 });
+      }
+      await parcel.blur();
+      await page.mouse.move(0, 0);
       await inspect(page, 'depot');
       const driver = page.locator('.truck-scene .wave');
       await driver.focus();

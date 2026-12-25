@@ -117,8 +117,9 @@
           <use href="#cloud" transform="translate(340 66) scale(.72)"/>
           <use href="#cloud" x="1218" y="53"/>
         </g>
-        <path d="M0 185Q140 123 350 199T770 202T1130 182T1440 154V350H0Z" fill="var(--hill-far)" stroke="none"/>
-        <path d="M0 261Q138 276 298 224T725 252T1150 250T1440 223V350H0Z" fill="var(--hill-near)" stroke="none"/>
+        <!-- The hills run past both sides of the view box so they reach the edges of wide windows. -->
+        <path class="hill" d="M-1720 195Q-1540 229 -1360 200T-1000 195T-640 200T-280 205T0 185Q140 123 350 199T770 202T1130 182T1440 154Q1500 124 1620 150T1900 170T2240 190T2600 185T2960 180T3160 190V350H-1720Z" fill="var(--hill-far)" stroke="none"/>
+        <path class="hill" d="M-1720 245Q-1540 270 -1340 240T-960 245T-600 250T-260 235T0 261Q138 276 298 224T725 252T1150 250T1440 223Q1530 260 1700 255T2040 235T2380 250T2720 240T3160 250V350H-1720Z" fill="var(--hill-near)" stroke="none"/>
         <use href="#pine" x="36" y="307"/>
         <use href="#pine" x="246" y="287"/>
         <use href="#pine" x="388" y="283"/>
@@ -229,7 +230,7 @@
   svg { display:block; width:100%; overflow:visible; }
   text { text-anchor:middle; font:700 16px var(--font-mono); fill:var(--ink); stroke:none; }
   .station text { font:800 17px var(--font-head); }
-  .sky { position:absolute; inset:0; height:calc(100% - 40px); z-index:-2; }
+  .sky { position:absolute; inset:0; height:calc(100% - 40px); z-index:-2; overflow:hidden; }
   .paving {
     position:absolute; bottom:0; width:100%; height:57px; z-index:-1;
     background:var(--road); border-block:2px solid var(--road-edge);
@@ -268,6 +269,8 @@
   }
   .prompt { margin:10px auto 0; font-size:14px; }
   .truck-anim { position:relative; }
+  /* Show parcel details on the road, clear of the subtitle above the truck. */
+  .truck-scene :global(.tooltip) { bottom:auto; top:calc(100% - 4px); }
   .gold { --orange: var(--tier-normal); --orange-light: var(--sun); }
   .reward { display:flex; align-items:center; justify-content:center; gap:12px; margin-top:10px; }
   .reward button {
@@ -308,6 +311,7 @@
   }
   @media (min-width:1481px) {
     .viewport { overflow:clip; }
+    .sky { overflow:visible; }
     .paving { width:100vw; left:calc(50% - 50vw); }
   }
 </style>
