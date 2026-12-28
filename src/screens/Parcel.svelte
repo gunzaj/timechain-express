@@ -22,14 +22,24 @@
   } from '../lib/tracking';
   import { trackingCopy as t } from '../lib/trackingCopy';
   import { isTokenKind, summaryToCtx } from '../lib/view';
+  import { diagnoseQueue } from '../lib/queue';
+  import { feeFiat, formatDateTimeLocal, formatSats, rateUnit, satsToFiat } from '../lib/format';
+  import { defaultTimezone } from '../lib/router';
+  import { pinLimit, pins, setPinned } from '../lib/tracking';
+  import { PARCEL_CARD_COPY, QUEUE_COPY, RECIPIENT_COPY } from '../lib/upgradesCopy';
 
   import BadgePills from '../components/BadgePills.svelte';
   import Learn from '../components/Learn.svelte';
   import ParcelPass from '../components/ParcelPass.svelte';
   import ParcelRoute from '../components/ParcelRoute.svelte';
   import TrackingAlerts from '../components/TrackingAlerts.svelte';
+  import ParcelCardModal from '../components/ParcelCardModal.svelte';
 
   export let txid: string;
+  export let recipient = false;
+
+  const zone = defaultTimezone();
+  let cardModalOpen = false;
 
   const liveState = live.state;
 
@@ -283,6 +293,45 @@
   $: rbfLocal = tx ? isReplaceable(tx) : false;
   $: rbfReplaces = rbfInfo?.replaces ?? [];
   $: rbfReplacements = rbfInfo?.replacements ?? [];
+  $: hasSpendableOutput = tx ? tx.vout.some((o) => o.value > 0 && o.scriptpubkey_type !== 'op_return') : false;
+  $: queueDiag = !confirmed && details
+    ? diagnoseQueue(details.rate, $liveState.projected, $tracking.fees ?? $liveState.feesRecommended)
+    : null;
+  $: queueSlotLabel = (() => {
+    if (!queueDiag || queueDiag.truckIndex == null) return '';
+    if (queueDiag.behindQueue) {
+      return fillCopy(QUEUE_COPY.behindQueueBadge, { count: queueDiag.visibleTrucks });
+    }
+    if (queueDiag.truckIndex === 0) return QUEUE_COPY.nextTruckBadge;
+    return fillCopy(QUEUE_COPY.truckSlotBadge, { slot: queueDiag.truckIndex + 1 });
+  })();
+  $: queueDiagnosisText = (() => {
+    if (!queueDiag || !details) return '';
+    const rate = formatRate(details.rate);
+    const floor = queueDiag.nextTruckFloor != null ? formatRate(queueDiag.nextTruckFloor) : '';
+    if (queueDiag.kind === 'next' && floor) return fillCopy(QUEUE_COPY.diagnosisNext, { rate, floor });
+    if (queueDiag.kind === 'waiting' && floor) return fillCopy(QUEUE_COPY.diagnosisWaiting, { rate, floor });
+    if (queueDiag.kind === 'far' && floor) return fillCopy(QUEUE_COPY.diagnosisFar, { rate, floor });
+    return QUEUE_COPY.diagnosisUnknown;
+  })();
+  $: recipientAmount = details ? formatAmount(details.amountSent, units) : '';
+  $: recipientFiatVal = details ? satsToFiat(details.amountSent, price) : null;
+  $: recipientFiatText = recipientFiatVal != null ? feeFiat(recipientFiatVal) : null;
+  $: recipientSummary = !confirmed
+    ? fillCopy(RECIPIENT_COPY.summaryWaiting, { amount: recipientAmount })
+    : deliveredStepDone
+      ? fillCopy(RECIPIENT_COPY.summaryDelivered, { amount: recipientAmount, stamps })
+      : fillCopy(RECIPIENT_COPY.summaryMoving, { amount: recipientAmount, stamps });
+  $: recipientBadge = !confirmed
+    ? RECIPIENT_COPY.badgeWaiting
+    : deliveredStepDone
+      ? RECIPIENT_COPY.badgeDelivered
+      : RECIPIENT_COPY.badgeMoving;
+  $: pinned = tx ? $pins.includes(tx.txid) : false;
+  $: pinFull = !pinned && $pins.length >= pinLimit;
+  $: cardDateText = tx?.status?.block_time != null
+    ? formatDateTimeLocal(tx.status.block_time, zone)
+    : PARCEL_CARD_COPY.depotLabel;
 
   // Inscription preview classification
   $: explanation = (() => {
@@ -470,6 +519,106 @@
         {#if !notFoundId}<button class="btn secondary" type="button" on:click={retry}>{COPY.parcel.retry}</button>{/if}
       </div>
     </div>
+  {:else if recipient}
+    <section class="recipient-hero" aria-labelledby="recipient-title">
+      <div class="recipient-badge" class:done={deliveredStepDone} class:waiting={!confirmed}>
+        {recipientBadge}
+      </div>
+      <h1 id="recipient-title">{recipientSummary}</h1>
+      {#if recipientFiatText}
+        <p class="recipient-fiat">
+          {priceCtx?.historical
+            ? fillCopy(RECIPIENT_COPY.summaryFiatHistorical, { fiat: recipientFiatText, date: priceCtx.dateText })
+            : fillCopy(RECIPIENT_COPY.summaryFiat, { fiat: recipientFiatText })}
+        </p>
+      {/if}
+      <ol class="rail" aria-label={COPY.parcel.journeyTitle}>
+        {#each [0, 1, 2, 3, 4, 5, 6] as stop}
+          {@const current = Math.min(stamps, 6) === stop}
+          <li class="journey-step" class:current class:done={stop <= stamps && confirmed}
+            aria-current={current ? 'step' : undefined}>
+            {#if current}
+              <svg viewBox="0 0 48 30" aria-hidden="true" stroke="var(--ink)" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" fill="var(--orange)">
+                <path d="M2 22V3h27v19Z" fill="var(--tier-normal-soft)"/>
+                <path d="M29 22V7h8l7 9v6Z"/>
+                <path d="M33 10h3l4 5h-7Z" fill="var(--sky-top)"/>
+                <path d="M8 12h14m-4-4 4 4-4 4" fill="none"/>
+                <circle cx="11" cy="23" r="4" fill="var(--paper-white)"/>
+                <circle cx="37" cy="23" r="4" fill="var(--paper-white)"/>
+              </svg>
+            {/if}
+            <span class="ring"></span>
+            {#if stop === 0}
+              <span>{COPY.parcel.journeyDepot}</span>
+            {:else}
+              <span class="wide">{String(stop).padStart(2, '0')}{stop === 6 ? ` ${c.settled}` : ''}</span>
+              <span class="short">{stop}</span>
+            {/if}
+          </li>
+        {/each}
+      </ol>
+      <div class="recipient-actions">
+        {#if !$exampleMode}
+          <button type="button" class="btn" disabled={pinFull} aria-pressed={pinned}
+            on:click={() => tx && setPinned(tx.txid, !pinned)}>{pinned ? t.unpin : t.pin}</button>
+        {/if}
+        <button type="button" class="btn secondary" on:click={() => (cardModalOpen = true)}>
+          {PARCEL_CARD_COPY.openButton}
+        </button>
+        <a class="btn secondary" href={`#/tx/${tx.txid}`}>{RECIPIENT_COPY.openFull}</a>
+      </div>
+      <p class="hint">{RECIPIENT_COPY.bannerNote}</p>
+    </section>
+
+    {#if !confirmed && queueDiag}
+      <section class="queue-card" aria-labelledby="queue-title">
+        <div class="queue-head">
+          <h2 id="queue-title">{QUEUE_COPY.title}</h2>
+          <div class="queue-pills">
+            {#if queueSlotLabel}<span class="queue-pill primary">{queueSlotLabel}</span>{/if}
+            {#if queueDiag.parcelsAhead != null}
+              <span class="queue-pill">{fillCopy(QUEUE_COPY.parcelsAhead, { count: formatInt(queueDiag.parcelsAhead) })}</span>
+            {/if}
+          </div>
+        </div>
+        <p class="queue-line">{queueDiagnosisText}</p>
+
+        {#if rbfReplacements.length > 0}
+          <div class="queue-callout replaced" role="status">
+            <strong>{QUEUE_COPY.replacedTitle}</strong>
+            <p>{QUEUE_COPY.replacedBody}</p>
+            <div class="queue-links">
+              {#each rbfReplacements.slice(0, 3) as rid (rid)}
+                <a class="btn small" href={`#/tx/${rid}`}>{fillCopy(QUEUE_COPY.replacedLink, { id: shortId(rid) })}</a>
+              {/each}
+            </div>
+          </div>
+        {:else if rbfLocal || hasSpendableOutput}
+          <div class="queue-tips">
+            {#if rbfLocal}
+              <div class="queue-tip">
+                <strong>{QUEUE_COPY.rbfTitle}</strong>
+                <p>{QUEUE_COPY.rbfBody}</p>
+              </div>
+            {/if}
+            {#if hasSpendableOutput}
+              <div class="queue-tip">
+                <strong>{QUEUE_COPY.cpfpTitle}</strong>
+                <p>{QUEUE_COPY.cpfpBody}</p>
+              </div>
+            {/if}
+          </div>
+        {/if}
+      </section>
+    {/if}
+
+    <details class="tech-details">
+      <summary>{RECIPIENT_COPY.techDetails}</summary>
+      <div class="tech-details-body">
+        <ParcelPass {tx} {classification} {price} confirmations={stamps} expanded oncard={() => (cardModalOpen = true)} />
+        <ParcelRoute {tx} {classification} {units} />
+      </div>
+    </details>
   {:else}
     <section aria-labelledby="journey-title">
       <div class="rail-title">
@@ -523,7 +672,49 @@
       {/if}
     </section>
 
-    <ParcelPass {tx} {classification} {price} confirmations={stamps} expanded>
+    {#if !confirmed && queueDiag}
+      <section class="queue-card" aria-labelledby="queue-title">
+        <div class="queue-head">
+          <h2 id="queue-title">{QUEUE_COPY.title}</h2>
+          <div class="queue-pills">
+            {#if queueSlotLabel}<span class="queue-pill primary">{queueSlotLabel}</span>{/if}
+            {#if queueDiag.parcelsAhead != null}
+              <span class="queue-pill">{fillCopy(QUEUE_COPY.parcelsAhead, { count: formatInt(queueDiag.parcelsAhead) })}</span>
+            {/if}
+          </div>
+        </div>
+        <p class="queue-line">{queueDiagnosisText}</p>
+
+        {#if rbfReplacements.length > 0}
+          <div class="queue-callout replaced" role="status">
+            <strong>{QUEUE_COPY.replacedTitle}</strong>
+            <p>{QUEUE_COPY.replacedBody}</p>
+            <div class="queue-links">
+              {#each rbfReplacements.slice(0, 3) as rid (rid)}
+                <a class="btn small" href={`#/tx/${rid}`}>{fillCopy(QUEUE_COPY.replacedLink, { id: shortId(rid) })}</a>
+              {/each}
+            </div>
+          </div>
+        {:else if rbfLocal || hasSpendableOutput}
+          <div class="queue-tips">
+            {#if rbfLocal}
+              <div class="queue-tip">
+                <strong>{QUEUE_COPY.rbfTitle}</strong>
+                <p>{QUEUE_COPY.rbfBody}</p>
+              </div>
+            {/if}
+            {#if hasSpendableOutput}
+              <div class="queue-tip">
+                <strong>{QUEUE_COPY.cpfpTitle}</strong>
+                <p>{QUEUE_COPY.cpfpBody}</p>
+              </div>
+            {/if}
+          </div>
+        {/if}
+      </section>
+    {/if}
+
+    <ParcelPass {tx} {classification} {price} confirmations={stamps} expanded oncard={() => (cardModalOpen = true)}>
       {#if historicalLine || noPriceLine}
         <p class="price-note">{historicalLine || noPriceLine}</p>
       {/if}
@@ -799,6 +990,20 @@
       </details>
     {/key}
   {/if}
+
+  {#if cardModalOpen && tx && details}
+    <ParcelCardModal
+      amountText={formatAmount(details.amountSent, units)}
+      fiatText={recipientFiatText}
+      feeText={formatSats(details.fee)}
+      rateText={rateUnit(details.rate)}
+      truckHeight={blockHeight}
+      dateText={cardDateText}
+      {stamps}
+      txid={tx.txid}
+      onclose={() => (cardModalOpen = false)}
+    />
+  {/if}
 </div>
 
 <style>
@@ -858,5 +1063,122 @@
   @media (width < 640px) {
     .wide { display: none; }
     .short { display: inline; }
+  }
+
+  .queue-card {
+    background: var(--paper-card);
+    border: 1.5px solid var(--ink);
+    border-radius: 14px;
+    padding: 18px 20px;
+    box-shadow: var(--shadow-xs);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .queue-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .queue-head h2 {
+    margin: 0;
+    font: 700 20px/1.2 var(--font-head);
+  }
+  .queue-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .queue-pill {
+    font: 650 13px var(--font-mono);
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1.5px solid var(--rule-strong);
+    background: var(--paper-white);
+    color: var(--ink);
+  }
+  .queue-pill.primary {
+    background: var(--tier-normal-soft);
+    border-color: var(--ink);
+  }
+  .queue-line {
+    margin: 0;
+    font-size: 16px;
+    line-height: 1.45;
+    color: var(--ink);
+  }
+  .queue-callout.replaced {
+    background: var(--tier-rushed-soft);
+    border: 1.5px solid var(--tier-rushed);
+    border-radius: 10px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .queue-callout.replaced p { margin: 0; font-size: 14px; }
+  .queue-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  .queue-tips {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px;
+  }
+  .queue-tip {
+    background: var(--paper-white);
+    border: 1px solid var(--rule-strong);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .queue-tip strong { display: block; margin-bottom: 4px; font-size: 14px; }
+  .queue-tip p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--ink-soft); }
+
+  .recipient-hero {
+    background: var(--paper-card);
+    border: 1.5px solid var(--ink);
+    border-radius: 16px;
+    padding: 26px clamp(18px, 3vw, 32px);
+    box-shadow: var(--shadow-xs);
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+  .recipient-hero .rail { width: 100%; }
+  .recipient-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font: 700 13px var(--font-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    background: var(--orange);
+    color: var(--paper-white);
+    border: 1.5px solid var(--ink);
+  }
+  .recipient-badge.done { background: var(--stamp-green); }
+  .recipient-badge.waiting { background: var(--paper-deep); color: var(--ink); }
+  .recipient-fiat { margin: -4px 0 0; font-size: 16px; color: var(--ink-soft); font-weight: 600; }
+  .recipient-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 4px;
+  }
+  .tech-details {
+    background: var(--paper-card);
+    border: 1.5px solid var(--rule-strong);
+    border-radius: 14px;
+    padding: 14px 18px;
+  }
+  .tech-details-body {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    margin-top: 16px;
   }
 </style>

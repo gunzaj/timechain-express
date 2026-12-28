@@ -8,6 +8,7 @@
   import { exampleMode, gateInfo, selectedParcel, settings, watchGate } from './lib/store';
   import { applyTheme } from './lib/theme';
   import { pins, tracking } from './lib/tracking';
+  import { DEFAULT_TAB_TITLE, tabTitleForPins } from './lib/queue';
   import { SAMPLE_PARCEL } from './lib/config';
   import type { Route } from './lib/router';
 
@@ -140,6 +141,8 @@
     }
   })();
 
+  $: liveTabTitle = tabTitleForPins($pins, $tracking.readings, $liveState.tip?.height ?? null);
+
   function onGlobalKey(e: KeyboardEvent) {
     if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || settingsOpen) return;
     const tag = (e.target as HTMLElement | null)?.tagName;
@@ -170,7 +173,7 @@
 <svelte:window on:keydown={onGlobalKey} />
 
 <svelte:head>
-  <title>{pageTitle}</title>
+  <title>{liveTabTitle !== DEFAULT_TAB_TITLE ? liveTabTitle : pageTitle}</title>
 </svelte:head>
 
 <a class="skip-link" href="#main">{COPY.common.skipToContent}</a>
@@ -256,7 +259,7 @@
           {#if screen.name === 'truck'}
             <svelte:component this={screen.component} height={screen.height} lookup={screen.raw} />
           {:else if screen.name === 'tx'}
-            <svelte:component this={screen.component} txid={screen.txid} />
+            <svelte:component this={screen.component} txid={screen.txid} recipient={Boolean(screen.recipient)} />
           {:else if screen.name === 'address'}
             <svelte:component this={screen.component} address={screen.address} />
           {:else if screen.name === 'wallet'}

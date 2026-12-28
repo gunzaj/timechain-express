@@ -28,6 +28,8 @@
   let view: 'truck' | 'list' = 'truck';
   let filter: Tier | 'meter' | null = null;
   let meterRate = 1;
+  let parcelVbytes = 140;
+  let sandboxActive = false;
   let query = '';
   let order: Column = 'vsize';
   let descending = true;
@@ -120,7 +122,7 @@
 </script>
 
 {#if view === 'truck'}
-  <DepotRoad {block} {loading} {parcels} {selectedTxid} {activeTier} {marketM} onselect={select} />
+  <DepotRoad {block} {loading} {parcels} {selectedTxid} {activeTier} {marketM} testParcelRate={sandboxActive ? meterRate : null} testParcelVbytes={parcelVbytes} onselect={select} />
 {/if}
 
 <div class="workspace">
@@ -198,7 +200,7 @@
         {/if}
       </div>
     {/if}
-    <FeePlanner bind:rate={meterRate} onadjust={() => filter = 'meter'} />
+    <FeePlanner bind:rate={meterRate} bind:parcelVbytes bind:sandboxActive onadjust={() => filter = 'meter'} />
   </div>
   <DepotBoard bind:this={board} {biggest} {loading} {loadError} {selectedTxid} oninspect={inspect} />
   <div class="extras">

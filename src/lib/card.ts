@@ -309,3 +309,207 @@ export async function renderPng(input: CardInput): Promise<Blob> {
     blob => blob ? resolve(blob) : reject(new Error(TIME.exportError)), 'image/png',
   ));
 }
+
+import { PARCEL_CARD_COPY } from './upgradesCopy';
+
+export type ParcelCardMode = 'receipt' | 'gift';
+
+export interface ParcelCardInput {
+  mode: ParcelCardMode;
+  note: string;
+  amountText: string;
+  fiatText?: string | null;
+  feeText: string;
+  rateText: string;
+  truckHeight?: number | null;
+  dateText: string;
+  stamps: number;
+  txid: string;
+  format?: CardFormat;
+  theme?: CardTheme;
+}
+
+function parcelIllustration(c: Pen, mode: ParcelCardMode, x: number, y: number, scale: number) {
+  c.save();
+  c.translate(x, y);
+  c.scale(scale, scale);
+  c.lineJoin = c.lineCap = 'round';
+  c.strokeStyle = ink;
+  c.lineWidth = 4;
+
+  // Ground shadow
+  c.fillStyle = '#E7DEC9';
+  c.beginPath();
+  c.ellipse(150, 186, 128, 16, 0, 0, Math.PI * 2);
+  c.fill();
+
+  // Cardboard parcel body
+  box(c, 42, 34, 216, 144, 14, mode === 'gift' ? '#FBF0D9' : '#E5B96B');
+  // Top flap shading
+  box(c, 42, 34, 216, 40, 10, mode === 'gift' ? '#F6D365' : '#F2993A');
+
+  if (mode === 'gift') {
+    // Festive courier-orange ribbon cross + bow
+    c.fillStyle = '#E87A24';
+    c.fillRect(136, 36, 28, 140);
+    c.strokeRect(136, 36, 28, 140);
+    c.fillRect(44, 96, 212, 24);
+    c.strokeRect(44, 96, 212, 24);
+    // Ribbon bow loops
+    c.fillStyle = '#C9533B';
+    c.beginPath();
+    c.ellipse(124, 24, 28, 15, -0.35, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    c.beginPath();
+    c.ellipse(176, 24, 28, 15, 0.35, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    circle(c, 150, 28, 12, '#E87A24');
+  } else {
+    // Packing tape & shipping label
+    c.fillStyle = '#FCF9F2';
+    c.fillRect(132, 36, 36, 52);
+    c.strokeRect(132, 36, 36, 52);
+    box(c, 62, 98, 92, 58, 6, '#FFFDF8');
+    c.lineWidth = 3;
+    line(c, 74, 114, 140, 114);
+    line(c, 74, 128, 128, 128);
+    line(c, 74, 142, 112, 142);
+  }
+
+  // Mini wax/postage seal on bottom right
+  c.lineWidth = 3;
+  circle(c, 224, 144, 22, '#3F7382');
+  c.fillStyle = '#FFFDF8';
+  c.font = `700 20px ${FONT_HEAD}`;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText('₿', 224, 145);
+
+  c.restore();
+}
+
+function parcelStamp(c: Pen, stamps: number, wide: boolean) {
+  const count = Math.min(6, Math.max(0, stamps));
+  const label = count >= 6
+    ? PARCEL_CARD_COPY.statusDelivered
+    : count > 0
+      ? fillCopy(PARCEL_CARD_COPY.statusMoving, { n: count })
+      : PARCEL_CARD_COPY.statusWaiting;
+  const color = count >= 6 ? '#2F7A4D' : count > 0 ? '#E87A24' : '#5C534A';
+
+  c.save();
+  c.translate(wide ? 980 : 710, wide ? 204 : 842);
+  c.rotate(-10 * Math.PI / 180);
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillStyle = c.strokeStyle = color;
+  c.lineWidth = 5;
+  circle(c, 0, 0, 96);
+  c.lineWidth = 2;
+  circle(c, 0, 0, 86);
+  line(c, -74, -20, 74, -20);
+  line(c, -74, 20, 74, 20);
+  c.font = `700 14px ${BODY}`;
+  c.fillText(TIME.header, 0, -40, 140);
+  c.font = `700 19px ${MONO}`;
+  c.fillText(label, 0, 0, 152);
+  c.font = `700 14px ${MONO}`;
+  c.fillText(count >= 6 ? 'SETTLED' : 'BITCOIN', 0, 40, 130);
+  c.restore();
+}
+
+export function drawParcelCard(canvas: HTMLCanvasElement, input: ParcelCardInput) {
+  const wide = input.format === 'landscape';
+  const w = wide ? 1200 : CARD_W;
+  const h = wide ? 675 : CARD_H;
+  const c = context(canvas, w, h);
+  const centerX = wide ? 380 : 450;
+
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.lineJoin = c.lineCap = 'round';
+  c.strokeStyle = c.fillStyle = ink;
+  frame(c, w, h, input.theme ?? 'parchment', wide);
+
+  // Header
+  c.fillStyle = input.mode === 'gift' ? '#C9533B' : teal;
+  c.font = `700 22px ${MONO}`;
+  const headerText = input.mode === 'gift' ? PARCEL_CARD_COPY.headerGift : PARCEL_CARD_COPY.headerReceipt;
+  c.fillText(headerText, centerX, 68);
+
+  // Title / Note
+  c.fillStyle = ink;
+  const defaultHeading = input.mode === 'gift'
+    ? PARCEL_CARD_COPY.defaultTitleGift
+    : PARCEL_CARD_COPY.defaultTitleReceipt;
+  const heading = input.note.trim() || defaultHeading;
+  title(c, heading, centerX, wide ? 162 : 178, wide ? 600 : 760);
+
+  // Big Amount
+  c.fillStyle = '#E87A24';
+  c.font = `800 ${wide ? 44 : 56}px ${FONT_HEAD}`;
+  c.fillText(input.amountText, centerX, wide ? 250 : 284, wide ? 580 : 760);
+
+  if (input.fiatText) {
+    c.fillStyle = '#5C534A';
+    c.font = `600 ${wide ? 22 : 26}px ${BODY}`;
+    c.fillText(input.fiatText, centerX, wide ? 294 : 338, wide ? 560 : 720);
+  }
+
+  // Storybook parcel illustration
+  parcelIllustration(c, input.mode, wide ? 200 : 270, wide ? 330 : 390, wide ? 1.15 : 1.2);
+
+  // Details table
+  const truckVal = input.truckHeight != null
+    ? fillCopy(PARCEL_CARD_COPY.truckLabel, { height: formatInt(input.truckHeight) })
+    : PARCEL_CARD_COPY.depotLabel;
+  const rows: [string, string][] = [
+    [PARCEL_CARD_COPY.labelPostage, `${input.feeText} (${input.rateText})`],
+    [PARCEL_CARD_COPY.labelTruck, truckVal],
+    [PARCEL_CARD_COPY.labelDate, input.dateText],
+  ];
+
+  const left = wide ? 740 : 84;
+  const right = wide ? 1132 : 558;
+  const baseY = wide ? 442 : 842;
+  const stepY = wide ? 46 : 52;
+  c.fillStyle = ink;
+  rows.forEach(([label, val], i) => {
+    const y = baseY + (i - (rows.length - 1) / 2) * stepY;
+    c.textAlign = 'left';
+    c.font = `600 ${wide ? 20 : 24}px ${BODY}`;
+    c.fillStyle = '#5C534A';
+    c.fillText(label, left, y, 165);
+    c.textAlign = 'right';
+    c.font = `600 ${wide ? 20 : 24}px ${MONO}`;
+    c.fillStyle = ink;
+    c.fillText(val, right, y, right - left - 150);
+  });
+
+  // Dashed tear line + footer
+  c.textAlign = 'center';
+  c.strokeStyle = ink;
+  c.setLineDash([7, 9]);
+  c.lineWidth = 2;
+  line(c, 64, h - (wide ? 96 : 150), w - 64, h - (wide ? 96 : 150));
+  c.setLineDash([]);
+
+  c.fillStyle = '#5C534A';
+  c.font = `600 ${wide ? 18 : 22}px ${MONO}`;
+  const shortTx = input.txid.length > 20 ? `${input.txid.slice(0, 10)}...${input.txid.slice(-8)}` : input.txid;
+  c.fillText(fillCopy(PARCEL_CARD_COPY.txLabel, { id: shortTx }), wide ? 340 : 450, h - (wide ? 54 : 98), wide ? 520 : 760);
+  c.fillText(PARCEL_CARD_COPY.footer, wide ? 940 : 450, h - (wide ? 54 : 58), wide ? 360 : 760);
+
+  parcelStamp(c, input.stamps, wide);
+}
+
+export async function renderParcelPng(input: ParcelCardInput): Promise<Blob> {
+  await loadCardFonts();
+  const canvas = document.createElement('canvas');
+  drawParcelCard(canvas, input);
+  return new Promise((resolve, reject) => canvas.toBlob(
+    blob => blob ? resolve(blob) : reject(new Error(TIME.exportError)), 'image/png',
+  ));
+}

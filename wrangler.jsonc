@@ -1,9 +1,11 @@
 {
-  // Static site built by `npm run build`. Preview deploys need this file.
+  // Static site built by `npm run build` with lightweight Worker for /p/<txid> and /m link previews.
   "name": "timechain-express",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-12-19",
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
     "not_found_handling": "single-page-application"
   },
   "previews": {}

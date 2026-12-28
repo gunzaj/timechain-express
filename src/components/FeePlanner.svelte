@@ -1,28 +1,42 @@
 <script lang="ts">
-  import { FEE_CARD_VB } from '../lib/config';
+  import { fillCopy } from '../lib/copy';
   import { feeCopy as copy } from '../lib/feeCopy';
-  import { meterScale, positionFor, rateAt } from '../lib/feePlanner';
-  import { feeFiat, formatRate, formatSats } from '../lib/format';
+  import {
+    meterScale,
+    PARCEL_SIZES,
+    positionFor,
+    projectTestParcel,
+    rateAt,
+    type ParcelSizePreset,
+  } from '../lib/feePlanner';
+  import { feeFiat, formatRate, formatSats, satsToFiat } from '../lib/format';
   import { live } from '../lib/live';
   import { tierLines } from '../lib/market';
   import { currentMarket } from '../lib/store';
   import { estimateInclusion } from '../lib/tracking';
   import type { FeesRecommended } from '../lib/types';
-  import { feeCardEuro } from '../lib/view';
+  import { SANDBOX_COPY as sb } from '../lib/sandboxCopy';
 
   export let rate = 1;
+  export let parcelVbytes = PARCEL_SIZES[0].vbytes;
+  export let sandboxActive = false;
   export let onadjust: () => void;
 
   const liveState = live.state;
   let cached: FeesRecommended | null = null;
   let chosen: number | null = null;
+  let sizePreset: ParcelSizePreset = 'simple';
+
   $: current = $liveState.feesRecommended;
   $: if (current && !$liveState.exampleMode) cached = current;
   $: scale = meterScale(current, cached);
   $: position = chosen ?? positionFor(scale.fees.halfHourFee, scale.maxRate);
   // An integer slider can't represent every high rate. Keep the exact initial quote.
   $: rate = chosen === null ? Math.max(1, scale.fees.halfHourFee) : rateAt(position, scale.maxRate);
-  $: fiat = feeCardEuro(rate, $liveState.price);
+  $: selectedSize = PARCEL_SIZES.find((p) => p.id === sizePreset) ?? PARCEL_SIZES[0];
+  $: parcelVbytes = selectedSize.vbytes;
+  $: projection = projectTestParcel(rate, parcelVbytes, $liveState.projected, scale.fees);
+  $: totalFiat = satsToFiat(projection.totalSats, $liveState.price);
   $: wait = estimateInclusion(rate, scale.fees);
   $: lines = tierLines($currentMarket);
   // Each third of the dial represents a cargo colour, not a fixed price interval.
@@ -32,8 +46,26 @@
       ? -30 + 60 * (rate - lines.normalFrom) / (lines.rushedFrom - lines.normalFrom)
       : 30 + 60 * (rate - lines.rushedFrom) / Math.max(1, scale.maxRate - lines.rushedFrom);
 
+  $: boardText = (() => {
+    if (projection.truckIndex == null) {
+      return scale.quiet ? copy.quiet(formatRate(scale.fees.fastestFee)) : wait ? copy.waits[wait] : '';
+    }
+    if (projection.behindQueue) {
+      return fillCopy(sb.boardsBehind, { count: projection.visibleTrucks });
+    }
+    if (projection.truckIndex === 0) return sb.boardsNext;
+    return fillCopy(sb.boardsTruck, { slot: projection.truckIndex + 1 });
+  })();
+
   function slide(value: number) {
     chosen = value;
+    sandboxActive = true;
+    onadjust();
+  }
+
+  function pickSize(id: ParcelSizePreset) {
+    sizePreset = id;
+    sandboxActive = true;
     onadjust();
   }
 </script>
@@ -52,7 +84,27 @@
     <circle cx="106" cy="100" r="2" fill="var(--ink)" />
   </svg>
   <div class="reading"><strong>{formatRate(rate)}</strong> {copy.unit}</div>
-  <p>{fiat == null ? formatSats(rate * FEE_CARD_VB) : `~${feeFiat(fiat)}`} {copy.typical(FEE_CARD_VB)}</p>
+  <p class="fee-total">
+    {#if totalFiat != null}
+      {fillCopy(sb.feeLine, { sats: formatSats(projection.totalSats), fiat: `~${feeFiat(totalFiat)}`, size: parcelVbytes })}
+    {:else}
+      {fillCopy(sb.feeLineNoFiat, { sats: formatSats(projection.totalSats), size: parcelVbytes })}
+    {/if}
+  </p>
+
+  <div class="sizes" role="group" aria-label={sb.sizeGroup}>
+    {#each PARCEL_SIZES as preset (preset.id)}
+      <button
+        type="button"
+        aria-pressed={sizePreset === preset.id}
+        on:click={() => pickSize(preset.id)}
+      >
+        <b>{sb.sizes[preset.id].name}</b>
+        <small>{sb.sizes[preset.id].detail}</small>
+      </button>
+    {/each}
+  </div>
+
   <div class="dial">
     <input type="range" min="0" max="100" step="1" value={position}
       aria-label={copy.rate} aria-valuetext={`${formatRate(rate)} ${copy.unit}`}
@@ -69,7 +121,7 @@
     </div>
   </div>
   <p class="wait" aria-live="polite">
-    {scale.quiet ? copy.quiet(formatRate(scale.fees.fastestFee)) : wait ? copy.waits[wait] : ''}
+    {boardText}
   </p>
   {#if scale.estimated || $liveState.status === 'offline'}
     <small>{copy.cached}</small>
@@ -93,10 +145,39 @@
     box-shadow: 0 2px 0 rgba(44,38,33,.12);
   }
   h2 { margin: 0; font: 750 24px/1.1 'Fraunces', Georgia, serif; }
-  svg { width: min(55%, 174px); margin: 12px auto 4px; }
+  svg { width: min(52%, 168px); margin: 10px auto 4px; }
   .reading, .ticks { font: 600 14px/1.2 'JetBrains Mono', monospace; }
   strong { font-size: 28px; }
   p { margin: 3px 0; font-size: 14px; line-height: 1.35; color: var(--ink-soft); }
+  .fee-total { font-weight: 600; color: var(--ink); }
+  .sizes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+    margin: 10px 0 6px;
+  }
+  .sizes button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 5px;
+    border-radius: 10px;
+    border: 1.5px solid var(--rule-strong);
+    background: var(--paper-white);
+    color: var(--ink);
+    cursor: pointer;
+    font: inherit;
+  }
+  .sizes button b { font-size: 12px; line-height: 1.2; }
+  .sizes button small { font-size: 11px; color: var(--ink-soft); font-family: var(--font-mono); }
+  .sizes button[aria-pressed='true'] {
+    background: var(--ink);
+    color: var(--paper-white);
+    border-color: var(--ink);
+  }
+  .sizes button[aria-pressed='true'] small { color: var(--paper-deep); }
   .dial { width: 100%; }
   input {
     margin: 0;

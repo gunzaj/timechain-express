@@ -8,7 +8,7 @@
   } from '../lib/format';
   import { live } from '../lib/live';
   import { tierFor } from '../lib/market';
-  import { defaultTimezone } from '../lib/router';
+  import { buildParcelShareUrl, defaultTimezone } from '../lib/router';
   import { isReplaceable } from '../lib/script';
   import { currentMarket, exampleMode, settings } from '../lib/store';
   import { pinLimit, pins, setPinned, storageFailed } from '../lib/tracking';
@@ -23,6 +23,7 @@
   export let expanded = false;
   export let classification: Classification | undefined = undefined;
   export let price: number | null | undefined = undefined;
+  export let oncard: (() => void) | undefined = undefined;
 
   const liveState = live.state;
   const zone = defaultTimezone();
@@ -45,10 +46,13 @@
   let copied = '';
   let timer: ReturnType<typeof setTimeout>;
   onDestroy(() => clearTimeout(timer));
-  async function copy(target: 'id' | 'link') {
+  async function copy(target: 'id' | 'link' | 'recipient') {
     const id = tx.txid;
     try {
-      await navigator.clipboard.writeText(target === 'id' ? id : new URL(`#/tx/${id}`, location.href).href);
+      const value = target === 'id'
+        ? id
+        : buildParcelShareUrl(id, location.href, target === 'recipient');
+      await navigator.clipboard.writeText(value);
       copied = target + id;
     } catch {
       copied = 'error' + id;
@@ -118,6 +122,14 @@
         <button type="button" class="secondary" on:click={() => copy('link')}>
           {copied === 'link' + tx.txid ? COPY.common.copied : c.copyLink}
         </button>
+        <button type="button" class="secondary" on:click={() => copy('recipient')}>
+          {copied === 'recipient' + tx.txid ? COPY.common.copied : c.sendTrackingLink}
+        </button>
+        {#if oncard}
+          <button type="button" class="secondary" on:click={oncard}>
+            {c.saveReceiptCard}
+          </button>
+        {/if}
       {:else}
         <a class="primary" href={`#/tx/${tx.txid}`}>{c.inspect}</a>
       {/if}

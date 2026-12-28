@@ -1,8 +1,51 @@
 import { satsToFiat } from './format';
 import { exampleFeesRecommended } from './example';
-import type { FeesRecommended } from './types';
+import { diagnoseQueue } from './queue';
+import type { FeesRecommended, MempoolBlock } from './types';
 
 export const MAX_VSIZE = 100_000;
+
+export type ParcelSizePreset = 'simple' | 'typical' | 'many';
+
+export interface ParcelSizeOption {
+  id: ParcelSizePreset;
+  inputs: number;
+  vbytes: number;
+}
+
+export const PARCEL_SIZES: readonly ParcelSizeOption[] = [
+  { id: 'simple', inputs: 1, vbytes: 140 },
+  { id: 'typical', inputs: 2, vbytes: 220 },
+  { id: 'many', inputs: 8, vbytes: 620 },
+];
+
+export function totalFeeSats(rate: number, vbytes: number): number {
+  if (!Number.isFinite(rate) || rate <= 0 || !Number.isFinite(vbytes) || vbytes <= 0) return 0;
+  const raw = rate * vbytes;
+  return Math.max(1, Math.ceil(raw - Number.EPSILON * raw));
+}
+
+export interface TestParcelProjection {
+  truckIndex: number | null;
+  behindQueue: boolean;
+  visibleTrucks: number;
+  totalSats: number;
+}
+
+export function projectTestParcel(
+  rate: number,
+  vbytes: number,
+  projected: MempoolBlock[],
+  fees: FeesRecommended | null,
+): TestParcelProjection {
+  const diag = diagnoseQueue(rate, projected, fees);
+  return {
+    truckIndex: diag.truckIndex,
+    behindQueue: diag.behindQueue,
+    visibleTrucks: diag.visibleTrucks,
+    totalSats: totalFeeSats(rate, vbytes),
+  };
+}
 
 export function meterScale(live: FeesRecommended | null, cached: FeesRecommended | null = null) {
   const fees = live ?? cached ?? exampleFeesRecommended();

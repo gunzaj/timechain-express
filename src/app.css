@@ -3244,3 +3244,26 @@ a.neighbour:hover {
   overflow-wrap: anywhere;
   font-size: 15px;
 }
+
+@media print {
+  .site-header,
+  .site-footer,
+  .skip-link,
+  .no-print,
+  .btn-row,
+  button {
+    display: none !important;
+  }
+  body,
+  .site-main {
+    background: #FFFFFF !important;
+    color: #2C2621 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  .holdings-hero,
+  .totals,
+  .ledger a {
+    break-inside: avoid;
+  }
+}
