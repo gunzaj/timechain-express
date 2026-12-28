@@ -82,6 +82,9 @@
     utxoUnavailable = false;
     hasMore = false;
     visibleTxs = 20;
+    historicalPrices = {};
+    saveOpen = false;
+    saveError = '';
     if (!parsed) {
       invalid = true;
       loading = false;
@@ -102,6 +105,7 @@
       const confirmedCount = nextTxs.filter((tx) => tx.status?.confirmed).length;
       hasMore = confirmedCount >= 25;
       loading = false;
+      void hydrateHistoricalPrices(nextTxs, seq);
     } catch (err) {
       if (seq !== loadSeq) return;
       error = isNotFound(err) ? COPY.address.notFound : COPY.common.errorBody;
@@ -118,8 +122,10 @@
       const source = await getSource();
       const more = await source.getAddressTxs(parsed.address, lastConfirmed.txid);
       const seen = new Set(txs.map((tx) => tx.txid));
-      txs = [...txs, ...more.filter((tx) => !seen.has(tx.txid))];
+      const added = more.filter((tx) => !seen.has(tx.txid));
+      txs = [...txs, ...added];
       hasMore = more.length >= 25;
+      void hydrateHistoricalPrices(added, loadSeq);
     } catch {
       error = COPY.common.errorBody;
     } finally {

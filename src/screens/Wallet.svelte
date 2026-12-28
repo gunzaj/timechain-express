@@ -128,6 +128,8 @@
     invalid = false;
     result = null;
     progress = null;
+    saveOpen = false;
+    saveError = '';
     if (!target) {
       invalid = true;
       scanning = false;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { diagnoseQueue, tabTitleForPins, DEFAULT_TAB_TITLE } from '../src/lib/queue';
 import { buildParcelShareUrl, buildMomentShareUrl, parseHash } from '../src/lib/router';
-import { buildStatementCsv, parseSavedAddresses, sanitizeLabel } from '../src/lib/savedAddresses';
+import { buildStatementCsv, normalizeSavedId, parseSavedAddresses, sanitizeLabel } from '../src/lib/savedAddresses';
 import { PARCEL_SIZES, projectTestParcel, totalFeeSats } from '../src/lib/feePlanner';
 import {
   buildMomentPreviewMeta,
@@ -65,6 +65,14 @@ describe('Upgrade 1: queue diagnosis and live tab title', () => {
         900000,
       ),
     ).toBe(DEFAULT_TAB_TITLE);
+    // Do not flash 1/6 for a confirmed parcel before tipHeight is loaded
+    expect(
+      tabTitleForPins(
+        [SAMPLE_TXID],
+        { [SAMPLE_TXID]: { status: { confirmed: true, block_height: 600000 } } },
+        null,
+      ),
+    ).toBe(DEFAULT_TAB_TITLE);
   });
 });
 
@@ -126,6 +134,18 @@ describe('Upgrade 3: Cloudflare Worker OG preview helpers', () => {
     expect(html).toContain(escapeHtml(meta.title));
     expect(html).toContain('og:image');
     expect(html).toContain('/#/find?');
+    expect(html).toContain('Continue to Timechain Express');
+  });
+
+  it('escapes </script> inside inline script redirect target', () => {
+    const html = renderPreviewHtml({
+      title: 'Test',
+      description: 'Desc',
+      canonicalUrl: 'https://timechainexpress.com/m',
+      targetHash: '/#/find?name=</script><script>alert(1)</script>',
+    });
+    expect(html).not.toContain('</script><script>alert(1)');
+    expect(html).toContain('\\u003c/script>');
   });
 });
 
@@ -141,6 +161,18 @@ describe('Upgrade 5: saved addresses shelf and CSV statement', () => {
     expect(list).toHaveLength(2);
     expect(list[0].label).toBe('Cold storage');
     expect(sanitizeLabel('a'.repeat(80)).length).toBeLessThanOrEqual(48);
+
+    // Bech32 addresses are case-insensitive; Base58 & XPUBs stay case-sensitive
+    expect(normalizeSavedId('  BC1QTEST1  ', 'address')).toBe('bc1qtest1');
+    expect(normalizeSavedId('1AbCdEf', 'address')).toBe('1AbCdEf');
+    expect(normalizeSavedId('zpub6rFR', 'wallet')).toBe('zpub6rFR');
+    const mixed = parseSavedAddresses(JSON.stringify([
+      { id: 'BC1QTEST1', kind: 'address', label: 'Upper', addedAt: 10 },
+      { id: 'bc1qtest1', kind: 'address', label: 'Lower', addedAt: 20 },
+      { id: '1AbCd', kind: 'address', label: 'Base58 A', addedAt: 30 },
+      { id: '1abcd', kind: 'address', label: 'Base58 B', addedAt: 40 },
+    ]));
+    expect(mixed.map((m) => m.id)).toEqual(['bc1qtest1', '1AbCd', '1abcd']);
   });
 
   it('builds RFC-4180 CSV with formula-injection protection', () => {
@@ -159,6 +191,22 @@ describe('Upgrade 5: saved addresses shelf and CSV statement', () => {
     expect(csv).toContain('Date (UTC),Status,Direction,Amount (BTC)');
     expect(csv).toContain('"$4,200.00"');
     expect(csv).toContain("'=CMD()");
+
+    // Guard -SUM(...) formulas while keeping plain negative numbers intact
+    const negCsv = buildStatementCsv([
+      {
+        date: '2026-12-28 12:00 UTC',
+        status: 'Block #900000',
+        direction: 'Sent',
+        amountBtc: '-0.05000000',
+        amountSats: -5000000,
+        valueThen: '-SUM(1,2)',
+        valueToday: '$4,500.00',
+        txid: 'tx1',
+      },
+    ]);
+    expect(negCsv).toContain(',-0.05000000,-5000000,');
+    expect(negCsv).toContain("' -SUM(1,2)".replace(' ', ''));
   });
 });
 

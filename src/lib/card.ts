@@ -481,11 +481,12 @@ export function drawParcelCard(canvas: HTMLCanvasElement, input: ParcelCardInput
     c.textAlign = 'left';
     c.font = `600 ${wide ? 20 : 24}px ${BODY}`;
     c.fillStyle = '#5C534A';
+    const labelWidth = Math.min(165, c.measureText(label).width);
     c.fillText(label, left, y, 165);
     c.textAlign = 'right';
     c.font = `600 ${wide ? 20 : 24}px ${MONO}`;
     c.fillStyle = ink;
-    c.fillText(val, right, y, right - left - 150);
+    c.fillText(val, right, y, Math.max(80, right - left - labelWidth - 16));
   });
 
   // Dashed tear line + footer

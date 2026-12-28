@@ -19,6 +19,15 @@ export function sanitizeLabel(label: string): string {
   return label.replace(/\s+/g, ' ').trim().slice(0, MAX_LABEL_LENGTH);
 }
 
+export function normalizeSavedId(id: string, kind?: SavedAddressKind): string {
+  const clean = id.trim();
+  if (!clean) return '';
+  if ((kind === 'address' || kind == null) && /^bc1/i.test(clean)) {
+    return clean.toLowerCase();
+  }
+  return clean;
+}
+
 export function parseSavedAddresses(raw: string | null): SavedAddress[] {
   try {
     const parsed: unknown = JSON.parse(raw ?? '[]');
@@ -28,8 +37,8 @@ export function parseSavedAddresses(raw: string | null): SavedAddress[] {
     for (const item of parsed) {
       if (!item || typeof item !== 'object') continue;
       const o = item as Record<string, unknown>;
-      const id = typeof o.id === 'string' ? o.id.trim() : '';
       const kind = o.kind === 'address' || o.kind === 'wallet' ? o.kind : null;
+      const id = typeof o.id === 'string' && kind ? normalizeSavedId(o.id, kind) : '';
       const label = typeof o.label === 'string' ? sanitizeLabel(o.label) : '';
       const addedAt = typeof o.addedAt === 'number' && Number.isFinite(o.addedAt) ? o.addedAt : 0;
       if (!id || !kind || seen.has(id)) continue;
@@ -76,7 +85,7 @@ export const savedAddresses = writable<SavedAddress[]>(readSaved(), (set) => {
 });
 
 export function saveAddress(id: string, kind: SavedAddressKind, label: string): boolean {
-  const cleanId = id.trim();
+  const cleanId = normalizeSavedId(id, kind);
   if (!cleanId) return false;
   const cleanLabel = sanitizeLabel(label);
   const existing = get(savedAddresses);
@@ -98,15 +107,17 @@ export function saveAddress(id: string, kind: SavedAddressKind, label: string): 
 }
 
 export function renameAddress(id: string, label: string): void {
+  const cleanId = normalizeSavedId(id);
   const cleanLabel = sanitizeLabel(label);
   const updated = get(savedAddresses).map((item) =>
-    item.id === id ? { ...item, label: cleanLabel } : item,
+    item.id === cleanId ? { ...item, label: cleanLabel } : item,
   );
   persist(updated);
 }
 
 export function removeAddress(id: string): void {
-  const updated = get(savedAddresses).filter((item) => item.id !== id);
+  const cleanId = normalizeSavedId(id);
+  const updated = get(savedAddresses).filter((item) => item.id !== cleanId);
   persist(updated);
 }
 
@@ -124,7 +135,10 @@ export interface StatementRow {
 function csvCell(value: string | number): string {
   const raw = String(value);
   // Prevent spreadsheet formula injection while keeping valid negative numbers intact.
-  const safe = /^[=+@\t\r]/.test(raw) ? `'${raw}` : raw;
+  const isFormulaStart =
+    /^[=+@\t\r]/.test(raw) ||
+    (raw.startsWith('-') && !/^-\d+(\.\d+)?$/.test(raw));
+  const safe = isFormulaStart ? `'${raw}` : raw;
   if (/[",\n\r]/.test(safe)) return `"${safe.replace(/"/g, '""')}"`;
   return safe;
 }

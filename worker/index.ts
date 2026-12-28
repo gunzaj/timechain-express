@@ -144,7 +144,7 @@ export function renderPreviewHtml(opts: {
   const d = escapeHtml(opts.description);
   const u = escapeHtml(opts.canonicalUrl);
   const h = escapeHtml(opts.targetHash);
-  const jsTarget = JSON.stringify(opts.targetHash);
+  const jsTarget = JSON.stringify(opts.targetHash).replace(/</g, '\\u003c');
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -168,7 +168,7 @@ export function renderPreviewHtml(opts: {
   </head>
   <body style="font-family:system-ui,sans-serif;background:#F7F3E8;color:#2C2621;padding:32px;text-align:center;">
     <p>Opening Timechain Express...</p>
-    <p><a href="${h}" style="color:#E87A24;font-weight:700;">Continue to parcel</a></p>
+    <p><a href="${h}" style="color:#E87A24;font-weight:700;">Continue to Timechain Express</a></p>
     <script>window.location.replace(${jsTarget});</script>
   </body>
 </html>`;

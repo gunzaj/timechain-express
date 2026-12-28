@@ -157,7 +157,7 @@ export function tabTitleForPins(
     if (!status) continue;
     if (!status.confirmed) {
       hasWaiting = true;
-    } else {
+    } else if (tipHeight != null && status.block_height != null) {
       const count = stampCount(status, tipHeight);
       if (count < 6) {
         lowestConfirming = lowestConfirming == null ? count : Math.min(lowestConfirming, count);

@@ -4,6 +4,7 @@
   import { lookupHash } from '../lib/lookup';
   import {
     MAX_LABEL_LENGTH,
+    normalizeSavedId,
     removeAddress,
     renameAddress,
     savedAddresses,
@@ -12,6 +13,7 @@
   import { SAVED_ADDR_COPY as copy } from '../lib/upgradesCopy';
 
   export let currentId = '';
+  $: normalizedCurrentId = normalizeSavedId(currentId);
 
   let editingId = '';
   let draftLabel = '';
@@ -51,7 +53,7 @@
   {:else}
     <ul class="shelf-list">
       {#each $savedAddresses as item (item.id)}
-        <li class:active={item.id === currentId}>
+        <li class:active={item.id === normalizedCurrentId}>
           {#if editingId === item.id}
             <form class="edit-row" on:submit|preventDefault={() => saveEdit(item.id)}>
               <input

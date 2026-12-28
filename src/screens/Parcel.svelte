@@ -252,6 +252,7 @@
     showInscriptionText = false;
     showNote = false;
     showBatchRecipients = false;
+    cardModalOpen = false;
     if (imageUrl) {
       URL.revokeObjectURL(imageUrl);
       imageUrl = null;
@@ -589,7 +590,7 @@
             <p>{QUEUE_COPY.replacedBody}</p>
             <div class="queue-links">
               {#each rbfReplacements.slice(0, 3) as rid (rid)}
-                <a class="btn small" href={`#/tx/${rid}`}>{fillCopy(QUEUE_COPY.replacedLink, { id: shortId(rid) })}</a>
+                <a class="btn small" href={`#/tx/${rid}?view=recipient`}>{fillCopy(QUEUE_COPY.replacedLink, { id: shortId(rid) })}</a>
               {/each}
             </div>
           </div>
