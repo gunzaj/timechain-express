@@ -43,7 +43,7 @@ export default defineConfig({
   preview: { port: 4173, host: '127.0.0.1' },
   build: {
     target: 'es2022',
-    cssCodeSplit: false,
+    cssCodeSplit: true,
     chunkSizeWarningLimit: 900,
   },
   test: {

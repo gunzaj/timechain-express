@@ -4,7 +4,7 @@ export type Route =
   | { name: 'depot' }
   | { name: 'convoy' }
   | { name: 'truck'; height: number | null; raw: string }
-  | { name: 'tx'; txid: string }
+  | { name: 'tx'; txid: string; recipient?: boolean }
   | { name: 'address'; address: string }
   | { name: 'wallet'; key: string }
   | { name: 'find'; query: FindQuery }
@@ -40,7 +40,12 @@ export function parseHash(hash: string): Route {
       } catch {
         return { name: 'notfound', raw };
       }
-      if (segs[0] === 'tx') return { name: 'tx', txid: id.toLowerCase() };
+      if (segs[0] === 'tx') {
+        const recipient = params.get('view') === 'recipient';
+        return recipient
+          ? { name: 'tx', txid: id.toLowerCase(), recipient: true }
+          : { name: 'tx', txid: id.toLowerCase() };
+      }
       if (segs[0] === 'address') return { name: 'address', address: id };
       if (segs[0] === 'wallet') return { name: 'wallet', key: id };
       const height = /^\d+$/.test(id) ? Number(id) : null;
@@ -102,4 +107,46 @@ export function buildFindHash(q: { ts?: number; tz?: string; name?: string }): s
   if (q.name) params.set('name', q.name.slice(0, 40));
   const s = params.toString();
   return `#/find${s ? `?${s}` : ''}`;
+}
+
+function supportsWorkerPaths(href: string): boolean {
+  try {
+    const url = new URL(href);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return false;
+    const host = url.hostname.toLowerCase();
+    return host !== 'localhost' && host !== '127.0.0.1' && host !== '[::1]';
+  } catch {
+    return false;
+  }
+}
+
+/** Build a shareable parcel link, using /p/<txid> on Worker-backed hosts for rich link previews. */
+export function buildParcelShareUrl(txid: string, href?: string, recipient = false): string {
+  const baseHref = href ?? (typeof location !== 'undefined' ? location.href : 'https://timechainexpress.com/');
+  const cleanId = txid.toLowerCase();
+  const suffix = recipient ? '?view=recipient' : '';
+  if (supportsWorkerPaths(baseHref)) {
+    const url = new URL(baseHref);
+    return `${url.origin}/p/${cleanId}${suffix}`;
+  }
+  return new URL(`#/tx/${cleanId}${suffix}`, baseHref).href;
+}
+
+/** Build a shareable Time Machine link using /m on Worker-backed hosts for rich link previews. */
+export function buildMomentShareUrl(
+  q: { ts?: number; tz?: string; name?: string; height?: number },
+  href?: string,
+): string {
+  const baseHref = href ?? (typeof location !== 'undefined' ? location.href : 'https://timechainexpress.com/');
+  const params = new URLSearchParams();
+  if (q.ts != null) params.set('ts', String(q.ts));
+  if (q.tz) params.set('tz', q.tz);
+  if (q.name) params.set('name', q.name.slice(0, 40));
+  if (q.height != null) params.set('block', String(q.height));
+  const qs = params.toString();
+  if (supportsWorkerPaths(baseHref)) {
+    const url = new URL(baseHref);
+    return `${url.origin}/m${qs ? `?${qs}` : ''}`;
+  }
+  return new URL(buildFindHash(q), baseHref).href;
 }

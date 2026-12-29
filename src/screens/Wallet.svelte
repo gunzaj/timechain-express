@@ -1,6 +1,16 @@
 <script lang="ts">
   import { HOUSE, COPY, fillCopy } from '../lib/copy';
-  import { amountParts, formatAmount, formatInt, shortId } from '../lib/format';
+  import { amountParts, formatAmount, formatFiat, formatInt, satsToFiat, shortId } from '../lib/format';
+  import {
+    buildStatementCsv,
+    MAX_LABEL_LENGTH,
+    removeAddress,
+    saveAddress,
+    savedAddresses,
+    type StatementRow,
+  } from '../lib/savedAddresses';
+  import { SAVED_ADDR_COPY as sc } from '../lib/upgradesCopy';
+  import SavedAddresses from '../components/SavedAddresses.svelte';
   import { live } from '../lib/live';
   import { isRateLimited, sleep } from '../lib/data';
   import { exampleMode, getSource, settings } from '../lib/store';
@@ -26,6 +36,57 @@
   let error = '';
   let invalid = false;
   let stopped = false;
+  let saveOpen = false;
+  let labelDraft = '';
+  let saveError = '';
+
+  $: savedItem = parsed ? $savedAddresses.find((item) => item.id === parsed.key) ?? null : null;
+
+  function openSaveForm() {
+    labelDraft = savedItem?.label ?? '';
+    saveError = '';
+    saveOpen = true;
+  }
+
+  function submitSave() {
+    if (!parsed) return;
+    const ok = saveAddress(parsed.key, 'wallet', labelDraft);
+    if (!ok) {
+      saveError = sc.limitReached;
+      return;
+    }
+    saveOpen = false;
+    saveError = '';
+  }
+
+  function exportWalletCsv() {
+    if (!parsed || !result) return;
+    const todayPrice = $liveState.price;
+    const rows: StatementRow[] = result.used.map((row) => {
+      const total = addressConfirmedSats(row.info) + addressMempoolSats(row.info);
+      const todayFiat = todayPrice != null ? satsToFiat(total, todayPrice) : null;
+      return {
+        date: row.path,
+        status: row.chain === 0 ? 'Receive' : 'Change',
+        direction: 'Balance',
+        amountBtc: (total / 1e8).toFixed(8),
+        amountSats: total,
+        valueThen: '',
+        valueToday: todayFiat != null ? formatFiat(todayFiat) : '',
+        txid: row.address,
+      };
+    });
+    const csv = buildStatementCsv(rows);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `timechain-xpub-${parsed.key.slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
   let result: WalletScanResult | null = null;
   let progress: WalletScanProgress | null = null;
   let loadKey = '';
@@ -67,6 +128,8 @@
     invalid = false;
     result = null;
     progress = null;
+    saveOpen = false;
+    saveError = '';
     if (!target) {
       invalid = true;
       scanning = false;
@@ -142,7 +205,36 @@
         {HOUSE.seal}
       </p>
       <p class="holdings-kicker">{COPY.wallet.heading}</p>
+      {#if savedItem?.label}<p class="saved-label">{savedItem.label}</p>{/if}
       <p class="holdings-id mono">{parsed.key}</p>
+      <div class="btn-row no-print">
+        <button class="btn secondary small" type="button" on:click={openSaveForm}>
+          {savedItem ? sc.editLabel : sc.saveButton}
+        </button>
+        {#if savedItem}
+          <button class="btn secondary small" type="button" on:click={() => parsed && removeAddress(parsed.key)}>
+            {sc.remove}
+          </button>
+        {/if}
+        {#if result && result.used.length > 0}
+          <button class="btn secondary small" type="button" on:click={exportWalletCsv}>{sc.exportCsv}</button>
+          <button class="btn secondary small" type="button" on:click={() => window.print()}>{sc.printStatement}</button>
+        {/if}
+      </div>
+      {#if saveOpen}
+        <form class="save-form no-print" on:submit|preventDefault={submitSave}>
+          <input
+            type="text"
+            maxlength={MAX_LABEL_LENGTH}
+            bind:value={labelDraft}
+            aria-label={sc.labelPrompt}
+            placeholder={sc.labelPlaceholder}
+          />
+          <button class="btn small" type="submit">{sc.saveConfirm}</button>
+          <button class="btn secondary small" type="button" on:click={() => (saveOpen = false)}>{sc.cancel}</button>
+        </form>
+        {#if saveError}<p class="hint" role="alert">{saveError}</p>{/if}
+      {/if}
       <p class="hint">{note}</p>
       <p class="hint">{fillCopy(COPY.wallet.gapNote, { gap: GAP_LIMIT })}</p>
       <p class="hint">{COPY.wallet.privacy}</p>
@@ -222,6 +314,7 @@
         {/if}
       </section>
     {/if}
+    <SavedAddresses currentId={parsed?.key ?? ''} />
   {/if}
 </div>
 
@@ -245,4 +338,7 @@
   @media (max-width: 850px) {
     .totals, .ledger a, .holdings-hero { grid-template-columns: 100%; gap: 10px; }
   }
+  .saved-label { font: 700 18px var(--font-head); color: var(--teal); margin: 4px 0 0; }
+  .save-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+  .save-form input { padding: 7px 10px; border: 1.5px solid var(--ink); border-radius: 8px; background: var(--paper-white); font: 500 14px var(--font-body); }
 </style>

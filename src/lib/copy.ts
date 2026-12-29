@@ -721,6 +721,7 @@ export const COPY = {
     privacyTitle: 'Privacy and honesty',
     privacyPoints: [
       'No accounts, no analytics, no cookies, no ads.',
+      'Normal browsing stays 100% client-side. If you share a /p/<txid> link so a chat app or social post can render a preview card, fetching that preview passes the shared transaction ID through our Cloudflare Worker.',
       'This site is served via Cloudflare, and your browser fetches live Bitcoin data directly from mempool.space (with Blockstream Esplora and CoinGecko only as fallbacks). Those services receive standard network requests, such as your IP address.',
       "Your display preferences (such as BTC/sats or currency) are saved only in your browser's local storage.",
       'Inscription pictures and text are decoded locally from data already fetched. SVG and HTML are never rendered.',
@@ -911,6 +912,8 @@ export const parcelPassCopy = {
   progress: '{n}/6',
   inspect: 'Inspect full parcel →',
   copyLink: 'Copy link',
+  sendTrackingLink: 'Send tracking link',
+  saveReceiptCard: 'Save receipt / Gift card',
   copyFailed: 'Clipboard unavailable. Select the text to copy it.',
   replaceable: 'RBF',
   settled: 'Settled',

@@ -5,6 +5,7 @@
   import { navigate } from '../lib/router';
   import House from './House.svelte';
   import HouseTree from './HouseTree.svelte';
+  import SavedAddresses from './SavedAddresses.svelte';
 
   let value = '';
   let error = '';
@@ -42,6 +43,7 @@
       <a class="btn secondary" href={lookupHash('wallet', SAMPLE_XPUB)}>{HOUSE.sampleWallet}</a>
     </div>
   </div>
+  <SavedAddresses />
   <p class="hint">{COPY.wallet.privacy}</p>
 </section>
 

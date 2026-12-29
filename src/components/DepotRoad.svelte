@@ -6,6 +6,9 @@
   import { live } from '../lib/live';
   import { isPhone } from '../lib/phone';
   import { ROAD } from '../lib/roadCopy';
+  import { projectTestParcel } from '../lib/feePlanner';
+  import { blockFloorRate } from '../lib/queue';
+  import { SANDBOX_COPY as sb } from '../lib/sandboxCopy';
   import type { TruckParcel } from '../lib/truck';
   import type { Block } from '../lib/types';
   import { blockDriver, blockVSizeOf } from '../lib/view';
@@ -21,6 +24,8 @@
   export let activeTier: Tier | null = null;
   export let onselect: (txid: string) => void;
   export let loading = false;
+  export let testParcelRate: number | null = null;
+  export let testParcelVbytes = 140;
 
   const state = live.state;
   let viewport: HTMLElement;
@@ -62,6 +67,10 @@
   const fullness = (size: number) => fillCopy(ROAD.full, { ratio: formatFullness(size / BLOCK_CAPACITY_VB) });
   $: height = block?.height ?? $state.tip?.height;
   $: forecast = $state.projected[0];
+  $: testProj = testParcelRate != null
+    ? projectTestParcel(testParcelRate, testParcelVbytes, $state.projected, $state.feesRecommended)
+    : null;
+  $: previewTrucks = $state.projected.slice(0, 4);
   $: floor = forecast?.feeRange?.[0] ?? $state.feesRecommended?.fastestFee;
   $: minutes = block ? Math.floor((now / 1000 - block.timestamp) / 60) : 0;
   $: confirmed = minutes > 1440 || $state.exampleMode ? ROAD.confirmed :
@@ -157,7 +166,10 @@
           <span>{fillCopy(ROAD.waiting, { count: formatInt($state.mempool.count) })}</span>
         {/if}
       </div>
-      <div class="next">
+      <div class="next" class:has-test={testProj?.truckIndex === 0}>
+        {#if testProj?.truckIndex === 0}
+          <div class="test-parcel-flag" role="status">{sb.roadBadge}</div>
+        {/if}
         <button type="button" aria-expanded={expanded} onclick={() => expanded = !expanded}>
           <span>{floor != null ? fillCopy(ROAD.forecast, { rate: formatRate(floor) }) : ROAD.next}</span>
           {@render rig(height == null ? ROAD.next : number(height + 1), true)}
@@ -211,6 +223,27 @@
       </div>
     {/if}
   </div>
+  {#if testProj && previewTrucks.length > 0}
+    <div class="sandbox-queue" role="status" aria-label={sb.roadQueueLabel}>
+      {#each previewTrucks as mb, idx (idx)}
+        {@const slotFloor = blockFloorRate(mb)}
+        {@const active = !testProj.behindQueue && testProj.truckIndex === idx}
+        <div class="sandbox-truck" class:active>
+          {#if active}
+            <span class="sandbox-badge">{sb.roadBadge}</span>
+          {/if}
+          <strong>{idx === 0 ? ROAD.next : fillCopy(sb.roadTruckLabel, { offset: idx + 1 })}</strong>
+          <small>{slotFloor != null ? `~${formatRate(slotFloor)} sat/vB` : ROAD.next}</small>
+        </div>
+      {/each}
+      {#if testProj.behindQueue || (testProj.truckIndex != null && testProj.truckIndex >= previewTrucks.length)}
+        <div class="sandbox-truck active behind">
+          <span class="sandbox-badge">{sb.roadBadge}</span>
+          <strong>{sb.roadBehind}</strong>
+        </div>
+      {/if}
+    </div>
+  {/if}
   {#if parcels.length && block && block.tx_count > 1}
     <p class="prompt">{$isPhone ? ROAD.mobilePrompt : ROAD.prompt}</p>
   {/if}
@@ -309,5 +342,58 @@
   @media (min-width:1481px) {
     .viewport { overflow:clip; }
     .paving { width:100vw; left:calc(50% - 50vw); }
+  }
+  .next.has-test { filter: drop-shadow(0 0 0 var(--orange)); }
+  .test-parcel-flag {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 34px);
+    transform: translateX(-50%);
+    white-space: nowrap;
+    background: var(--orange);
+    color: var(--paper-white);
+    border: 1.5px solid var(--ink);
+    border-radius: 999px;
+    padding: 4px 10px;
+    font: 700 12px var(--font-body);
+    box-shadow: 0 2px 0 rgba(44, 38, 33, 0.18);
+    z-index: 3;
+  }
+  .sandbox-queue {
+    width: min(920px, 94%);
+    margin: 12px auto 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+  }
+  .sandbox-truck {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 10px 14px;
+    min-width: 132px;
+    border-radius: 12px;
+    border: 1.5px solid var(--rule-strong);
+    background: var(--paper-card);
+    color: var(--ink);
+  }
+  .sandbox-truck.active {
+    border-color: var(--ink);
+    background: var(--tier-normal-soft);
+    box-shadow: 0 2px 0 rgba(44, 38, 33, 0.18);
+  }
+  .sandbox-truck strong { font: 700 14px var(--font-body); }
+  .sandbox-truck small { font: 600 12px var(--font-mono); color: var(--ink-soft); }
+  .sandbox-badge {
+    background: var(--orange);
+    color: var(--paper-white);
+    border: 1.5px solid var(--ink);
+    border-radius: 999px;
+    padding: 2px 8px;
+    font: 700 11px var(--font-body);
+    margin-bottom: 4px;
   }
 </style>
