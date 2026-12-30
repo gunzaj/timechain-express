@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { COPY } from '../lib/copy';
   import { classifyLookup } from '../lib/lookup';
   import { navigate } from '../lib/router';
@@ -8,6 +9,7 @@
   import { live } from '../lib/live';
   import { isPhone } from '../lib/phone';
   import Icon from './Icon.svelte';
+  import type PostalMarkType from './PostalMark.svelte';
 
   export let inputId = 'tracking-id';
   export let compact = false;
@@ -17,6 +19,10 @@
   let error = '';
   const liveState = live.state;
   let showSamples = false;
+  let focused = false;
+  let nodTrigger = 0;
+  let Mark: typeof PostalMarkType | null = null;
+  onMount(async () => { Mark = (await import('./PostalMark.svelte')).default; });
 
   $: disabled = $exampleMode && !allowExample;
 
@@ -43,6 +49,7 @@
       return;
     }
     error = '';
+    nodTrigger += 1;
     navigate(result.hash);
   }
 </script>
@@ -52,11 +59,14 @@
   {#if !compact}
     <label for={inputId}><Icon name="search" size={18} />{COPY.depot.track}</label>
   {/if}
-  <div class="tracking-field">
+  <div class="tracking-row">
+    <span class="mark-slot" style="width:{compact ? 38 : 54}px;height:{compact ? 38 : 54}px" aria-hidden="true">{#if Mark}<svelte:component this={Mark} size={compact ? 38 : 54} typing={focused} textLength={value.length} {nodTrigger} />{/if}</span>
+    <div class="tracking-field">
     <input
       id={inputId}
       bind:value
-      on:focus={() => showSamples = true}
+      on:focus={() => { showSamples = true; focused = true; }}
+      on:blur={() => { focused = false; }}
       on:keydown={e => { if (e.key === 'Escape') showSamples = false; }}
       on:input={() => { error = ''; showSamples = !value; }}
       placeholder={!compact ? COPY.depot.trackPlaceholder : $isPhone && !showSamples ? COPY.search.label : COPY.search.placeholder}
@@ -76,6 +86,7 @@
     <button class:btn={!compact} class:search-submit={compact} type="submit" {disabled} aria-label={compact ? COPY.search.action : undefined}>
       {#if compact}<Icon name="search" size={18} />{:else}{COPY.depot.trackAction}{/if}
     </button>
+    </div>
   </div>
   <small id={`${inputId}-note`} class:invalid={!!error} aria-live="polite">
     {disabled ? COPY.depot.trackExample : error || (compact ? '' : COPY.depot.trackPrivacy)}
@@ -92,6 +103,9 @@
 
 <style>
   .compact { position: relative; gap: 0; }
+  .tracking-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .mark-slot { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .tracking-row .tracking-field { flex: 1; min-width: 0; }
   .compact .tracking-field {
     border: 1.5px solid var(--ink);
     background: var(--paper-card);
@@ -135,4 +149,7 @@
     background: var(--paper-deep);
   }
   .jumps a:hover { background: var(--sun); }
+  @media (max-width: 520px) {
+    .compact .mark-slot { display: none; }
+  }
 </style>

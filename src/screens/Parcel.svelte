@@ -34,11 +34,34 @@
   import ParcelRoute from '../components/ParcelRoute.svelte';
   import TrackingAlerts from '../components/TrackingAlerts.svelte';
   import ParcelCardModal from '../components/ParcelCardModal.svelte';
+  import PostalMark from '../components/PostalMark.svelte';
+  import { prefersReducedMotion } from '../lib/motionClock';
 
   export let txid: string;
   export let recipient = false;
 
   const zone = defaultTimezone();
+  let recipientBadgeEl: HTMLDivElement;
+  let recipientNod = 0;
+  let lastRecipientTxid = '';
+  let stopRecipientBurst: (() => void) | null = null;
+
+  $: if (recipient && tx && tx.txid !== lastRecipientTxid) {
+    lastRecipientTxid = tx.txid;
+    recipientNod += 1;
+  }
+
+  $: if (recipient && tx && deliveredStepDone && recipientBadgeEl && !prefersReducedMotion()) {
+    const id = tx.txid;
+    const el = recipientBadgeEl;
+    setTimeout(() => {
+      if (!tx || tx.txid !== id || !el) return;
+      void import('../lib/confettiBurst').then(({ fireDeliveryBurst }) => {
+        if (!tx || tx.txid !== id || !el) return;
+        stopRecipientBurst = fireDeliveryBurst(el, `rec:${id}`);
+      });
+    }, 260);
+  }
   let cardModalOpen = false;
 
   const liveState = live.state;
@@ -260,6 +283,7 @@
   }
 
   onDestroy(() => {
+    stopRecipientBurst?.();
     loadSeq += 1;
     focusedParcel.set(null);
     if (imageUrl) URL.revokeObjectURL(imageUrl);
@@ -522,7 +546,10 @@
     </div>
   {:else if recipient}
     <section class="recipient-hero" aria-labelledby="recipient-title">
-      <div class="recipient-badge" class:done={deliveredStepDone} class:waiting={!confirmed}>
+      <div class="recipient-mark">
+        <PostalMark size={84} happy={deliveredStepDone} nodTrigger={recipientNod} />
+      </div>
+      <div class="recipient-badge" bind:this={recipientBadgeEl} class:done={deliveredStepDone} class:waiting={!confirmed}>
         {recipientBadge}
       </div>
       <h1 id="recipient-title">{recipientSummary}</h1>
@@ -536,7 +563,8 @@
       <ol class="rail" aria-label={COPY.parcel.journeyTitle}>
         {#each [0, 1, 2, 3, 4, 5, 6] as stop}
           {@const current = Math.min(stamps, 6) === stop}
-          <li class="journey-step" class:current class:done={stop <= stamps && confirmed}
+          <li class="journey-step" class:current class:done={stop <= stamps && confirmed} class:stamped={stop > 0 && stop <= stamps && confirmed}
+            style={`--stamp-i:${stop}`}
             aria-current={current ? 'step' : undefined}>
             {#if current}
               <svg viewBox="0 0 48 30" aria-hidden="true" stroke="var(--ink)" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" fill="var(--orange)">
@@ -548,7 +576,7 @@
                 <circle cx="37" cy="23" r="4" fill="var(--paper-white)"/>
               </svg>
             {/if}
-            <span class="ring"></span>
+            <span class="ring"><i class="stamp-ink" aria-hidden="true"></i></span>
             {#if stop === 0}
               <span>{COPY.parcel.journeyDepot}</span>
             {:else}
@@ -629,7 +657,8 @@
       <ol class="rail" aria-label={COPY.parcel.journeyTitle}>
         {#each [0, 1, 2, 3, 4, 5, 6] as stop}
           {@const current = Math.min(stamps, 6) === stop}
-          <li class="journey-step" class:current class:done={stop <= stamps && confirmed}
+          <li class="journey-step" class:current class:done={stop <= stamps && confirmed} class:stamped={stop > 0 && stop <= stamps && confirmed}
+            style={`--stamp-i:${stop}`}
             aria-current={current ? 'step' : undefined}>
             {#if current}
               <svg viewBox="0 0 48 30" aria-hidden="true" stroke="var(--ink)" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" fill="var(--orange)">
@@ -641,7 +670,7 @@
                 <circle cx="37" cy="23" r="4" fill="var(--paper-white)"/>
               </svg>
             {/if}
-            <span class="ring"></span>
+            <span class="ring"><i class="stamp-ink" aria-hidden="true"></i></span>
             {#if stop === 0}
               <span>{COPY.parcel.journeyDepot}</span>
             {:else}
@@ -1055,7 +1084,41 @@
     border-radius: 50%;
     box-shadow: inset 0 0 0 2px var(--paper-card);
   }
+  .ring { position: relative; }
+  .stamp-ink {
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+    border: 2px solid var(--terracotta);
+    opacity: 0;
+    pointer-events: none;
+  }
   .done .ring { background: var(--stamp-green); border-color: var(--stamp-green); }
+  .stamped .ring {
+    animation: rail-stamp 0.52s cubic-bezier(0.22, 1.35, 0.36, 1) calc(var(--stamp-i, 1) * 55ms) both;
+  }
+  .stamped .stamp-ink {
+    animation: rail-ink 0.6s var(--ease-out) calc(var(--stamp-i, 1) * 55ms + 160ms) both;
+  }
+  @keyframes rail-stamp {
+    0% { transform: translateY(-22px) scale(1.9) rotate(-14deg); opacity: 0; }
+    55% { transform: translateY(2px) scale(0.9) rotate(3deg); opacity: 1; }
+    78% { transform: translateY(-1px) scale(1.06) rotate(-1.5deg); }
+    100% { transform: translateY(0) scale(1) rotate(0); opacity: 1; }
+  }
+  @keyframes rail-ink {
+    0% { transform: scale(0.6); opacity: 0.7; }
+    100% { transform: scale(1.65); opacity: 0; }
+  }
+  .recipient-mark {
+    display: flex;
+    justify-content: center;
+    margin-bottom: -4px;
+  }
+  .recipient-badge { position: relative; }
+  @media (prefers-reduced-motion: reduce) {
+    .stamped .ring, .stamped .stamp-ink { animation: none; }
+  }
   .current .ring { outline: 2px solid var(--orange); outline-offset: 2px; }
   .short { display: none; }
   .journey-note { text-align: center; }
