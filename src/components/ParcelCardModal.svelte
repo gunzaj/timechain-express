@@ -6,6 +6,7 @@
   } from '../lib/card';
   import { TIME } from '../lib/timeCopy';
   import { PARCEL_CARD_COPY as copy } from '../lib/upgradesCopy';
+  import { prefersReducedMotion } from '../lib/motionClock';
 
   export let amountText: string;
   export let fiatText: string | null = null;
@@ -27,6 +28,30 @@
   let downloading: CardFormat | null = null;
   let error = '';
   let ready = false;
+  let dealing = false;
+  let dealTimer: ReturnType<typeof setTimeout>;
+
+  function triggerDeal() {
+    if (prefersReducedMotion()) return;
+    dealing = false;
+    clearTimeout(dealTimer);
+    requestAnimationFrame(() => {
+      dealing = true;
+      dealTimer = setTimeout(() => { dealing = false; }, 760);
+    });
+  }
+
+  function setMode(next: ParcelCardMode) {
+    if (mode === next) return;
+    mode = next;
+    triggerDeal();
+  }
+
+  function setTheme(next: CardTheme) {
+    if (theme === next) return;
+    theme = next;
+    triggerDeal();
+  }
 
   $: input = {
     mode,
@@ -58,6 +83,7 @@
       // Fonts may already be loaded or fallback cleanly
     }
     ready = true;
+    triggerDeal();
     await tick();
     if (canvas) {
       try {
@@ -96,6 +122,7 @@
 
   onDestroy(() => {
     downloading = null;
+    clearTimeout(dealTimer);
   });
 </script>
 
@@ -115,10 +142,10 @@
         <div class="field">
           <span class="label">{copy.modeLabel}</span>
           <div class="pills" role="group" aria-label={copy.modeLabel}>
-            <button type="button" aria-pressed={mode === 'receipt'} on:click={() => (mode = 'receipt')}>
+            <button type="button" aria-pressed={mode === 'receipt'} on:click={() => setMode('receipt')}>
               {copy.modeReceipt}
             </button>
-            <button type="button" aria-pressed={mode === 'gift'} on:click={() => (mode = 'gift')}>
+            <button type="button" aria-pressed={mode === 'gift'} on:click={() => setMode('gift')}>
               {copy.modeGift}
             </button>
           </div>
@@ -139,7 +166,7 @@
           <span class="label">{copy.themeLabel}</span>
           <div class="pills" role="group" aria-label={copy.themeLabel}>
             {#each themes as th (th)}
-              <button type="button" aria-pressed={theme === th} on:click={() => (theme = th)}>
+              <button type="button" aria-pressed={theme === th} on:click={() => setTheme(th)}>
                 {TIME.themes[th]}
               </button>
             {/each}
@@ -171,7 +198,7 @@
       </div>
 
       <div class="preview">
-        <canvas bind:this={canvas} width="900" height="1200"></canvas>
+        <canvas bind:this={canvas} class:dealing width="900" height="1200"></canvas>
       </div>
     </div>
   </div>
@@ -282,6 +309,8 @@
   .preview {
     display: flex;
     justify-content: center;
+    perspective: 1200px;
+    overflow: hidden;
     background: var(--paper-deep);
     border: 1.5px solid var(--rule-strong);
     border-radius: 12px;
@@ -292,7 +321,21 @@
     height: auto;
     border-radius: 6px;
     display: block;
-    box-shadow: 0 3px 10px rgba(44, 38, 33, 0.14);
+    transform-origin: 50% 100%;
+    box-shadow: 0 10px 24px rgba(44, 38, 33, 0.16), 0 2px 0 rgba(44, 38, 33, 0.18);
+  }
+  canvas.dealing {
+    animation: paper-deal 0.72s cubic-bezier(0.2, 0.9, 0.28, 1.12) both;
+  }
+  @keyframes paper-deal {
+    0% { transform: translate(-42%, 16%) rotate(-14deg) rotateY(26deg) scale(0.92); opacity: 0; }
+    45% { opacity: 1; }
+    70% { transform: translate(2%, -2%) rotate(2.2deg) rotateY(-4deg) scale(1.015); }
+    86% { transform: translate(-0.5%, 0.5%) rotate(-0.8deg) scale(0.995); }
+    100% { transform: none; opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    canvas.dealing { animation: none; }
   }
   .err {
     color: var(--tier-rushed);

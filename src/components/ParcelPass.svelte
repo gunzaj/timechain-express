@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import { prefersReducedMotion } from '../lib/motionClock';
   import { COPY, fillCopy, parcelPassCopy as c } from '../lib/copy';
   import { classifyTx, type Classification } from '../lib/classify';
   import {
@@ -45,7 +46,50 @@
 
   let copied = '';
   let timer: ReturnType<typeof setTimeout>;
-  onDestroy(() => clearTimeout(timer));
+  let stampEl: HTMLDivElement;
+  let landed = false;
+  let lastCount = -1;
+  let lastTxid = '';
+  let landTimer: ReturnType<typeof setTimeout>;
+  let stopBurst: (() => void) | null = null;
+
+  $: if (tx.txid !== lastTxid) {
+    lastTxid = tx.txid;
+    lastCount = -1;
+    landed = false;
+    stopBurst?.();
+    stopBurst = null;
+  }
+
+  $: if (expanded && stampEl && count !== lastCount) {
+    const prev = lastCount;
+    lastCount = count;
+    if (count > 0 && (prev >= 0 || count === 6) && !prefersReducedMotion()) {
+      landed = false;
+      clearTimeout(landTimer);
+      requestAnimationFrame(() => {
+        landed = true;
+        landTimer = setTimeout(() => { landed = false; }, 680);
+      });
+    }
+    if (count === 6 && !prefersReducedMotion()) {
+      const id = tx.txid;
+      const el = stampEl;
+      setTimeout(() => {
+        if (tx.txid !== id || !el) return;
+        void import('../lib/confettiBurst').then(({ fireDeliveryBurst }) => {
+          if (tx.txid !== id || !el) return;
+          stopBurst = fireDeliveryBurst(el, id);
+        });
+      }, 240);
+    }
+  }
+
+  onDestroy(() => {
+    clearTimeout(timer);
+    clearTimeout(landTimer);
+    stopBurst?.();
+  });
   async function copy(target: 'id' | 'link' | 'recipient') {
     const id = tx.txid;
     try {
@@ -109,9 +153,10 @@
       {/if}
       <span class="badge {tier}">{c.tiers[tier]}</span>
     </div>
-    <div class="stamp" class:done={count === 6} class:waiting={!count}>
+    <div class="stamp" bind:this={stampEl} class:done={count === 6} class:waiting={!count} class:landed>
       {#if count}<b>{fillCopy(c.progress, {n: count})}</b>{/if}
       <span>{count === 6 ? COPY.parcel.stampsDelivered : count ? c.moving : c.waiting}</span>
+      <i class="stamp-ring" aria-hidden="true"></i>
     </div>
     <div class="actions">
       {#if expanded}
@@ -218,6 +263,7 @@
   .destination { display: grid; justify-items: center; gap: 8px; font: 750 clamp(17px, 1.5vw, 22px) var(--font-head); }
   .destination a { color: inherit; text-underline-offset: 3px; }
   .stamp {
+    position: relative;
     color: var(--orange);
     transform: rotate(-8deg);
     width: 122px;
@@ -241,6 +287,29 @@
   .stamp b { font: 800 29px var(--font-head); }
   .stamp span { border-block: 2px solid; padding: 3px 1px; }
   .stamp:not(.done,.waiting) span { color: var(--ink-soft); }
+  .stamp-ring {
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+    border: 2px solid currentColor;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .stamp.landed { animation: pass-seal-pop 0.6s cubic-bezier(0.22, 1.35, 0.36, 1) both; }
+  .stamp.landed .stamp-ring { animation: pass-ink-ring 0.6s var(--ease-out) 0.16s both; }
+  @keyframes pass-seal-pop {
+    0% { transform: rotate(-8deg) scale(0.7); }
+    58% { transform: rotate(-8deg) scale(1.13); }
+    80% { transform: rotate(-8deg) scale(0.97); }
+    100% { transform: rotate(-8deg) scale(1); }
+  }
+  @keyframes pass-ink-ring {
+    0% { transform: scale(0.7); opacity: 0.7; }
+    100% { transform: scale(1.42); opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .stamp.landed, .stamp.landed .stamp-ring { animation: none; }
+  }
   .actions { justify-content: center; }
   .actions > * { border: 1.5px solid var(--ink); border-radius: 9px; text-decoration: none; font: 750 15px var(--font-body); padding: 11px 15px; }
   .actions .primary { background: var(--ink); color: var(--paper-white); }

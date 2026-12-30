@@ -16,6 +16,7 @@
   import RoadSurprise from './RoadSurprise.svelte';
   import DepotCelebration from './DepotCelebration.svelte';
   import { goldPaint, goldUnlocked, togglePaint } from '../lib/store';
+  import { fitCanvas, kickClock, prefersReducedMotion, registerScene, stepSpring1D, stepSpring2D } from '../lib/motionClock';
 
   export let block: Block | null = null;
   export let parcels: TruckParcel[] = [];
@@ -29,7 +30,90 @@
 
   const state = live.state;
   let viewport: HTMLElement;
+  let skyCanvas: HTMLCanvasElement;
+  let queueEl: HTMLDivElement;
+  let parcelEl: HTMLDivElement;
   let now = Date.now();
+
+  const clouds = [
+    { x: 0.08, y: 0.14, s: 1.0, v: 0.010 },
+    { x: 0.36, y: 0.09, s: 0.72, v: 0.014 },
+    { x: 0.64, y: 0.18, s: 0.85, v: 0.008 },
+    { x: 0.87, y: 0.24, s: 0.62, v: 0.012 },
+  ];
+
+  function drawCloud(c: CanvasRenderingContext2D, x: number, y: number, s: number) {
+    c.save();
+    c.translate(x, y);
+    c.scale(s, s);
+    c.beginPath();
+    c.moveTo(0, 36);
+    c.quadraticCurveTo(2, 17, 20, 19);
+    c.bezierCurveTo(24, -5, 63, -9, 70, 22);
+    c.quadraticCurveTo(97, 17, 97, 38);
+    c.quadraticCurveTo(97, 45, 83, 45);
+    c.lineTo(11, 45);
+    c.quadraticCurveTo(0, 45, 0, 36);
+    c.closePath();
+    c.fillStyle = '#FFFDF8';
+    c.globalAlpha = 0.84;
+    c.fill();
+    c.globalAlpha = 0.55;
+    c.strokeStyle = '#2C2621';
+    c.lineWidth = 1.6;
+    c.stroke();
+    c.restore();
+  }
+
+  const hop = { x: 0, y: 0, vx: 0, vy: 0 };
+  const squash = { x: 0, v: 0 };
+  let hopInit = false;
+  let lastSlotKey = '';
+  let lastVbytes = testParcelVbytes;
+  let unregisterHop: (() => void) | null = null;
+
+  function parcelTarget(): { x: number; y: number } | null {
+    if (!queueEl || !parcelEl) return null;
+    const activeCard = queueEl.querySelector<HTMLElement>('.sandbox-truck.active');
+    if (!activeCard) return null;
+    const qr = queueEl.getBoundingClientRect();
+    const cr = activeCard.getBoundingClientRect();
+    const pw = parcelEl.offsetWidth || 44;
+    const ph = parcelEl.offsetHeight || 40;
+    return {
+      x: cr.left - qr.left + cr.width / 2 - pw / 2,
+      y: cr.top - qr.top - ph + 8,
+    };
+  }
+
+  function renderHop() {
+    if (!parcelEl) return;
+    const rot = Math.max(-14, Math.min(14, hop.vx * 0.012));
+    const sx = 1 + squash.x;
+    const sy = 1 - squash.x;
+    parcelEl.style.transform = `translate(${hop.x.toFixed(1)}px,${hop.y.toFixed(1)}px) rotate(${rot.toFixed(2)}deg) scale(${sx.toFixed(3)},${sy.toFixed(3)})`;
+  }
+
+  function attachHopScene() {
+    unregisterHop?.();
+    unregisterHop = null;
+    if (!queueEl) return;
+    unregisterHop = registerScene(queueEl, (dt) => {
+      const tp = parcelTarget();
+      if (!tp) return false;
+      if (!hopInit || prefersReducedMotion()) {
+        hop.x = tp.x; hop.y = tp.y; hop.vx = 0; hop.vy = 0;
+        squash.x = 0; squash.v = 0;
+        hopInit = true;
+        renderHop();
+        return false;
+      }
+      const moving = stepSpring2D(hop, tp.x, tp.y, 120, 15, dt, 3);
+      const squashing = stepSpring1D(squash, 0, 160, 12, dt);
+      renderHop();
+      return moving || squashing;
+    });
+  }
   let expanded = false;
   let stage = { block, parcels, loading };
   let motion: 'idle' | 'leaving' | 'entering' = 'idle';
@@ -42,13 +126,13 @@
     if (seq !== sequence) {
       sequence = seq;
       clearTimeout(timer);
-      if (seq && stage.block && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (seq && stage.block && !prefersReducedMotion()) {
         motion = 'leaving';
         timer = setTimeout(() => {
           stage = { block, parcels, loading };
           motion = 'entering';
-          timer = setTimeout(() => motion = 'idle', 550);
-        }, 650);
+          timer = setTimeout(() => motion = 'idle', 620);
+        }, 720);
       } else motion = 'idle';
     }
     if (motion !== 'leaving') stage = incoming;
@@ -59,7 +143,32 @@
     const observer = new ResizeObserver(center);
     observer.observe(viewport);
     const clock = setInterval(() => now = Date.now(), 30000);
-    return () => { observer.disconnect(); clearInterval(clock); clearTimeout(timer); };
+    const unregisterSky = skyCanvas
+      ? registerScene(skyCanvas, (dt) => {
+          const { ctx, w, h } = fitCanvas(skyCanvas);
+          if (!ctx) return false;
+          ctx.clearRect(0, 0, w, h);
+          const reduced = prefersReducedMotion();
+          const a = reduced ? 0 : 1;
+          const scale = Math.max(0.58, w / 1440);
+          for (const cl of clouds) {
+            cl.x += cl.v * dt * a;
+            if (cl.x > 1.12) cl.x = -0.14;
+            drawCloud(ctx, cl.x * w, cl.y * h * 0.82, cl.s * scale);
+          }
+          return !reduced;
+        })
+      : () => {};
+    const onResize = () => { hopInit = false; kickClock(); };
+    window.addEventListener('resize', onResize);
+    return () => {
+      observer.disconnect();
+      clearInterval(clock);
+      clearTimeout(timer);
+      unregisterSky();
+      unregisterHop?.();
+      window.removeEventListener('resize', onResize);
+    };
   });
 
   const number = (height: number) => fillCopy(ROAD.number, { height: formatInt(height) });
@@ -71,6 +180,32 @@
     ? projectTestParcel(testParcelRate, testParcelVbytes, $state.projected, $state.feesRecommended)
     : null;
   $: previewTrucks = $state.projected.slice(0, 4);
+  $: slotKey = testProj ? (testProj.behindQueue || (testProj.truckIndex != null && testProj.truckIndex >= previewTrucks.length) ? 'behind' : String(testProj.truckIndex ?? 'none')) : '';
+  $: if (queueEl && parcelEl && slotKey) {
+    if (!unregisterHop) attachHopScene();
+    if (slotKey !== lastSlotKey) {
+      const hadPrev = lastSlotKey !== '';
+      lastSlotKey = slotKey;
+      if (hadPrev && !prefersReducedMotion()) {
+        hop.vy = -520;
+        squash.x = 0.18;
+      }
+      requestAnimationFrame(() => kickClock());
+    }
+  } else if (!slotKey) {
+    lastSlotKey = '';
+    hopInit = false;
+    unregisterHop?.();
+    unregisterHop = null;
+  }
+  $: if (testParcelVbytes !== lastVbytes) {
+    lastVbytes = testParcelVbytes;
+    if (hopInit && !prefersReducedMotion()) {
+      hop.vy -= 140;
+      squash.x = 0.12;
+      kickClock();
+    }
+  }
   $: floor = forecast?.feeRange?.[0] ?? $state.feesRecommended?.fastestFee;
   $: minutes = block ? Math.floor((now / 1000 - block.timestamp) / 60) : 0;
   $: confirmed = minutes > 1440 || $state.exampleMode ? ROAD.confirmed :
@@ -121,11 +256,7 @@
         </defs>
         <circle cx="1340" cy="65" r="55" fill="var(--sun)" opacity=".26" stroke="none"/>
         <circle cx="1340" cy="65" r="34" fill="var(--sun)"/>
-        <g opacity=".78">
-          <use href="#cloud" x="90" y="36"/>
-          <use href="#cloud" transform="translate(340 66) scale(.72)"/>
-          <use href="#cloud" x="1218" y="53"/>
-        </g>
+
         <path d="M0 185Q140 123 350 199T770 202T1130 182T1440 154V350H0Z" fill="var(--hill-far)" stroke="none"/>
         <path d="M0 261Q138 276 298 224T725 252T1150 250T1440 223V350H0Z" fill="var(--hill-near)" stroke="none"/>
         <use href="#pine" x="36" y="307"/>
@@ -136,6 +267,7 @@
         <use href="#pine" transform="translate(1418 303) scale(.75)"/>
         <path d="M236 84q10 -3 17 7q1 -11 13 -14M272 66q6 -2 11 5q2 -8 10 -9M1074 74q8 -3 16 5q1 -8 11 -11" fill="none"/>
       </svg>
+      <canvas class="sky-clouds" bind:this={skyCanvas} aria-hidden="true"></canvas>
       <div class="paving"></div>
       <DepotCelebration />
       <RoadSurprise kind="shades" />
@@ -166,13 +298,14 @@
           <span>{fillCopy(ROAD.waiting, { count: formatInt($state.mempool.count) })}</span>
         {/if}
       </div>
-      <div class="next" class:has-test={testProj?.truckIndex === 0}>
+      <div class="next" class:has-test={testProj?.truckIndex === 0} class:convoy-leaving={motion === 'leaving'}>
         {#if testProj?.truckIndex === 0}
           <div class="test-parcel-flag" role="status">{sb.roadBadge}</div>
         {/if}
         <button type="button" aria-expanded={expanded} onclick={() => expanded = !expanded}>
           <span>{floor != null ? fillCopy(ROAD.forecast, { rate: formatRate(floor) }) : ROAD.next}</span>
-          {@render rig(height == null ? ROAD.next : number(height + 1), true)}
+          <div class="rig-bob" style="--bob-d:-0.4s">{@render rig(height == null ? ROAD.next : number(height + 1), true)}</div>
+          <div class="ambient-exhaust" aria-hidden="true"><i class="puff"></i><i class="puff"></i><i class="puff"></i></div>
         </button>
         {#if expanded}
           <div class="summary">
@@ -208,7 +341,7 @@
         {#each [1, 2] as offset}
           {#if height != null && height >= offset}
             <a href={`#/truck/${height - offset}`} aria-label={title(height - offset)}>
-              {@render rig(number(height - offset))}
+              <div class="rig-bob" style={`--bob-d:${-offset * 0.55}s`}>{@render rig(number(height - offset))}</div>
             </a>
           {/if}
         {/each}
@@ -224,13 +357,21 @@
     {/if}
   </div>
   {#if testProj && previewTrucks.length > 0}
-    <div class="sandbox-queue" role="status" aria-label={sb.roadQueueLabel}>
+    <div class="sandbox-queue" bind:this={queueEl} role="status" aria-label={sb.roadQueueLabel}>
+      <div class="hopping-parcel" bind:this={parcelEl} aria-hidden="true">
+        <span class="sandbox-badge">{sb.roadBadge}</span>
+        <svg class="mini-parcel" viewBox="0 0 36 30" stroke="var(--ink)" stroke-width="1.8" stroke-linejoin="round">
+          <rect x="4" y="6" width="28" height="22" rx="4" fill="var(--tier-normal)"/>
+          <rect x="15" y="6" width="6" height="10" fill="var(--paper-white)"/>
+          <circle cx="18" cy="17" r="3.5" fill="var(--terracotta)"/>
+        </svg>
+      </div>
       {#each previewTrucks as mb, idx (idx)}
         {@const slotFloor = blockFloorRate(mb)}
         {@const active = !testProj.behindQueue && testProj.truckIndex === idx}
         <div class="sandbox-truck" class:active>
           {#if active}
-            <span class="sandbox-badge">{sb.roadBadge}</span>
+            <span class="sr-only">{sb.roadBadge}</span>
           {/if}
           <strong>{idx === 0 ? ROAD.next : fillCopy(sb.roadTruckLabel, { offset: idx + 1 })}</strong>
           <small>{slotFloor != null ? `~${formatRate(slotFloor)} sat/vB` : ROAD.next}</small>
@@ -238,7 +379,7 @@
       {/each}
       {#if testProj.behindQueue || (testProj.truckIndex != null && testProj.truckIndex >= previewTrucks.length)}
         <div class="sandbox-truck active behind">
-          <span class="sandbox-badge">{sb.roadBadge}</span>
+          <span class="sr-only">{sb.roadBadge}</span>
           <strong>{sb.roadBehind}</strong>
         </div>
       {/if}
@@ -263,6 +404,7 @@
   text { text-anchor:middle; font:700 16px var(--font-mono); fill:var(--ink); stroke:none; }
   .station text { font:800 17px var(--font-head); }
   .sky { position:absolute; inset:0; height:calc(100% - 40px); z-index:-2; }
+  .sky-clouds { position:absolute; inset:0; width:100%; height:calc(100% - 40px); z-index:-1; pointer-events:none; }
   .paving {
     position:absolute; bottom:0; width:100%; height:57px; z-index:-1;
     background:var(--road); border-block:2px solid var(--road-edge);
@@ -313,9 +455,23 @@
     position:absolute; width:12px; height:12px; border:1px solid var(--ink-soft);
     border-radius:50%; background:var(--paper-white);
   }
+  .rig-bob { display:block; transform-origin:50% 100%; }
+  .ambient-exhaust { position:absolute; left:-3%; bottom:20%; pointer-events:none; }
+  .ambient-exhaust .puff {
+    position:absolute; width:9px; height:9px; border-radius:50%;
+    background:rgba(132,122,111,0.34); border:1px solid rgba(44,38,33,0.12);
+    opacity:0;
+  }
+  .next.convoy-leaving > button > span:first-child { opacity:0.2; transition:opacity 0.2s ease; }
   @media (prefers-reduced-motion:no-preference) {
-    .leaving { animation:depart .65s ease-in both; }
-    .entering { animation:arrive .55s ease-out both; }
+    .leaving { animation:depart .72s cubic-bezier(.55,0,.85,.4) both; }
+    .entering { animation:arrive .62s cubic-bezier(.22,.8,.3,1) both; }
+    .rig-bob { animation:idle-bob 1.6s ease-in-out infinite; animation-delay:var(--bob-d,0s); }
+    .truck-scene.idle { animation:idle-bob 1.85s ease-in-out infinite; transform-origin:50% 100%; }
+    .ambient-exhaust .puff { animation:ambient-puff 2.4s ease-out infinite; }
+    .ambient-exhaust .puff:nth-child(2) { animation-delay:.8s; }
+    .ambient-exhaust .puff:nth-child(3) { animation-delay:1.6s; }
+    .test-parcel-flag { animation:flag-pop .38s cubic-bezier(.22,1.35,.36,1) both; }
     .exhaust span { animation:smoke .45s linear both; }
     .exhaust span:nth-child(2) { animation-delay:.1s; }
     .exhaust span:nth-child(3) { animation-delay:.2s; }
@@ -323,8 +479,18 @@
     .convoy a:hover,.next button:hover { transform:translate(3px,-3px); }
     .loading-box { animation:load 3s ease-in-out infinite; }
   }
-  @keyframes depart { to { transform:translateX(55%); opacity:0; } }
-  @keyframes arrive { from { transform:translateX(-55%); opacity:0; } }
+  @keyframes idle-bob { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-2.2px); } }
+  @keyframes ambient-puff {
+    0% { transform:translate(0,0) scale(.4); opacity:0; }
+    16% { opacity:.75; }
+    100% { transform:translate(-30px,-26px) scale(1.55); opacity:0; }
+  }
+  @keyframes flag-pop {
+    0% { transform:translateX(-50%) translateY(8px) scale(.8); opacity:0; }
+    100% { transform:translateX(-50%) translateY(0) scale(1); opacity:1; }
+  }
+  @keyframes depart { to { transform:translateX(62%); opacity:0; } }
+  @keyframes arrive { from { transform:translateX(-62%); opacity:0; } }
   @keyframes smoke { to { transform:translate(-48px,-22px) scale(1.6); opacity:0; } }
   @keyframes load {
     0% { transform:translateX(-28px); opacity:0; }
@@ -360,12 +526,31 @@
     z-index: 3;
   }
   .sandbox-queue {
+    position: relative;
     width: min(920px, 94%);
-    margin: 12px auto 0;
+    margin: 46px auto 0;
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
     gap: 10px;
+  }
+  .hopping-parcel {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    pointer-events: none;
+    will-change: transform;
+    transform: translate(-200px, -200px);
+  }
+  .mini-parcel {
+    width: 34px;
+    height: 28px;
+    display: block;
+    margin-top: -2px;
   }
   .sandbox-truck {
     position: relative;
